@@ -12,18 +12,23 @@ export default function PharmacyPortalPage() {
   const [etimsMap, setEtimsMap] = useState({});
   const [sightedMap, setSightedMap] = useState({});
   const [feedback, setFeedback] = useState('');
+  const [showAddStock, setShowAddStock] = useState(false);
+  const [catalog, setCatalog] = useState([]);
+  const [newStock, setNewStock] = useState({ medicine: '', price_kes: '', available_quantity: 10 });
 
   const loadAll = async () => {
-    const [stRes, invRes, resRes, manRes] = await Promise.all([
+    const [stRes, invRes, resRes, manRes, catRes] = await Promise.all([
       api.get('/pharmacy/stats/'),
       api.get('/pharmacy/inventory/'),
       api.get('/reservations/'),
       api.get('/payments/manual-queue/'),
+      api.get('/medicines/catalog/'),
     ]);
     setStats(stRes.data);
     setInventory(invRes.data.results || invRes.data);
     setReservations(resRes.data.results || resRes.data);
     setManualQueue(manRes.data || []);
+    setCatalog(catRes.data.results || catRes.data);
   };
 
   useEffect(() => {
@@ -70,6 +75,25 @@ export default function PharmacyPortalPage() {
       loadAll();
     } catch (err) {
       setFeedback(err.response?.data?.detail || 'Dispense failed. Check the 4-digit Pickup PIN.');
+    }
+  };
+
+  const addStockItem = async (e) => {
+    e.preventDefault();
+    setFeedback('');
+    try {
+      await api.post('/pharmacy/inventory/', {
+        medicine: Number(newStock.medicine),
+        price_kes: newStock.price_kes,
+        available_quantity: Number(newStock.available_quantity),
+        is_available: true,
+      });
+      setShowAddStock(false);
+      setNewStock({ medicine: '', price_kes: '', available_quantity: 10 });
+      setFeedback('Medicine added to pharmacy inventory.');
+      loadAll();
+    } catch (err) {
+      setFeedback(err.response?.data?.detail || 'Could not add medicine (it may already be in your inventory).');
     }
   };
 
@@ -224,7 +248,12 @@ export default function PharmacyPortalPage() {
 
       {/* Live Inventory & 1-Tap Heartbeat */}
       <div className="card border-0 shadow-sm">
-        <div className="card-header bg-white fw-bold">Live Inventory &amp; Stock Heartbeat</div>
+        <div className="card-header bg-white d-flex justify-content-between align-items-center">
+          <span className="fw-bold">Live Inventory &amp; Stock Heartbeat</span>
+          <button className="btn btn-primary btn-sm" onClick={() => setShowAddStock(true)}>
+            <i className="bi bi-plus-lg me-1"></i>Add Medicine
+          </button>
+        </div>
         <div className="card-body table-responsive">
           <table className="table align-middle small mb-0">
             <thead>
@@ -249,6 +278,66 @@ export default function PharmacyPortalPage() {
           </table>
         </div>
       </div>
+
+      {showAddStock && (
+        <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <form className="modal-content border-0 shadow" onSubmit={addStockItem}>
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">Add Medicine to Inventory</h5>
+                <button type="button" className="btn-close" onClick={() => setShowAddStock(false)}></button>
+              </div>
+              <div className="modal-body">
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">Medicine (PPB Catalog)</label>
+                  <select
+                    className="form-select"
+                    required
+                    value={newStock.medicine}
+                    onChange={(e) => setNewStock({ ...newStock, medicine: e.target.value })}
+                  >
+                    <option value="">Select medicine...</option>
+                    {catalog.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.molecule_name} ({m.brand_name} {m.strength}, {m.schedule_class})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold">Price (KES)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      className="form-control"
+                      required
+                      value={newStock.price_kes}
+                      onChange={(e) => setNewStock({ ...newStock, price_kes: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold">Available Packs</label>
+                    <input
+                      type="number"
+                      min="1"
+                      className="form-control"
+                      required
+                      value={newStock.available_quantity}
+                      onChange={(e) => setNewStock({ ...newStock, available_quantity: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-light" onClick={() => setShowAddStock(false)}>Cancel</button>
+                <button type="submit" className="btn btn-success">Save to Stock</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

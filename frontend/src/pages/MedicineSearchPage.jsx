@@ -20,6 +20,8 @@ export default function MedicineSearchPage() {
   const [query, setQuery] = useState('');
   const [estate, setEstate] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
+  const [userCoords, setUserCoords] = useState(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -43,14 +45,34 @@ export default function MedicineSearchPage() {
     }
     const timer = setTimeout(() => fetchMedicines(), 300);
     return () => clearTimeout(timer);
-  }, [query, estate, openOnly]);
+  }, [query, estate, openOnly, userCoords]);
+
+  const toggleGpsLocation = () => {
+    if (userCoords) {
+      setUserCoords(null);
+      return;
+    }
+    if (!navigator.geolocation) return;
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGpsLoading(false);
+      },
+      () => setGpsLoading(false),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   const fetchMedicines = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get('/medicines/search/', {
-        params: { q: query.trim(), estate, open_now: openOnly },
-      });
+      const params = { q: query.trim(), estate, open_now: openOnly };
+      if (userCoords) {
+        params.lat = userCoords.lat;
+        params.lng = userCoords.lng;
+      }
+      const { data } = await api.get('/medicines/search/', { params });
       setResults(data.results || []);
     } catch {
       setResults([]);
@@ -156,7 +178,7 @@ export default function MedicineSearchPage() {
           Search by medicine or generic molecule name (minimum 3 characters). PPB-verified pharmacies only.
         </p>
         <div className="row g-2 align-items-center">
-          <div className="col-md-6">
+          <div className="col-md-5">
             <input
               className="form-control form-control-lg"
               placeholder="Search medicine or molecule (e.g. Paracetamol, Amoxicillin, Metformin)..."
@@ -172,10 +194,21 @@ export default function MedicineSearchPage() {
               <option value="Kiambu">Kiambu</option>
             </select>
           </div>
-          <div className="col-md-3 d-flex align-items-center gap-2">
+          <div className="col-md-2">
+            <button
+              type="button"
+              className={`btn btn-lg w-100 ${userCoords ? 'btn-warning text-dark fw-semibold' : 'btn-outline-light'}`}
+              onClick={toggleGpsLocation}
+              disabled={gpsLoading}
+            >
+              <i className="bi bi-geo-alt-fill me-1"></i>
+              {gpsLoading ? 'Locating...' : userCoords ? 'GPS Active' : 'Near Me'}
+            </button>
+          </div>
+          <div className="col-md-2 d-flex align-items-center gap-2">
             <div className="form-check form-switch text-white">
               <input className="form-check-input" type="checkbox" id="openNow" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />
-              <label className="form-check-label fw-semibold" htmlFor="openNow">Open Now Only</label>
+              <label className="form-check-label fw-semibold" htmlFor="openNow">Open Now</label>
             </div>
           </div>
         </div>
@@ -185,7 +218,11 @@ export default function MedicineSearchPage() {
       {results.length > 0 && (
         <div className="card border-0 shadow-sm mb-4">
           <div className="card-body p-2">
-            <MapContainer center={[-1.2185, 36.8892]} zoom={12} scrollWheelZoom={false}>
+            <MapContainer
+              center={userCoords ? [userCoords.lat, userCoords.lng] : [-1.2185, 36.8892]}
+              zoom={12}
+              scrollWheelZoom={false}
+            >
               <TileLayer
                 attribution="&copy; OpenStreetMap contributors"
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -194,8 +231,11 @@ export default function MedicineSearchPage() {
                 <Marker key={item.id} position={[Number(item.pharmacy.latitude), Number(item.pharmacy.longitude)]}>
                   <Popup>
                     <strong>{item.pharmacy.name}</strong><br />
-                    {item.medicine.molecule_name} &middot; KES {item.price_kes}<br />
-                    <small>{item.freshness_label}</small>
+                    {item.medicine.molecule_name} &middot; KES {item.price_kes}
+                    {item.distance_km !== null && item.distance_km !== undefined && (
+                      <><br /><span className="text-primary fw-semibold">{item.distance_km} km away</span></>
+                    )}
+                    <br /><small>{item.freshness_label}</small>
                   </Popup>
                 </Marker>
               ))}
@@ -246,6 +286,11 @@ export default function MedicineSearchPage() {
                       <span className={item.pharmacy.is_open_now ? 'text-success fw-semibold' : 'text-danger fw-semibold'}>
                         {item.pharmacy.is_open_now ? 'Open Now' : 'Closed'}
                       </span>
+                      {item.distance_km !== null && item.distance_km !== undefined && (
+                        <span className="badge bg-primary-subtle text-primary ms-2">
+                          <i className="bi bi-geo-alt me-1"></i>{item.distance_km} km away
+                        </span>
+                      )}
                     </div>
                     <span className={`badge bg-${item.freshness_color}-subtle text-${item.freshness_color} mt-1`}>
                       <i className="bi bi-clock me-1"></i>{item.freshness_label}

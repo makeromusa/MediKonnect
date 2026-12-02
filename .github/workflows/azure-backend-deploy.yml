@@ -30,13 +30,14 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Django system checks
+      - name: Run Django system checks & test suite
         env:
           SECRET_KEY: ci-check-key
           DEBUG: 'False'
         run: |
           source antenv/bin/activate
           python manage.py check
+          python manage.py test orders
 
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3

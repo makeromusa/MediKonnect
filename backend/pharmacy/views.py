@@ -12,6 +12,7 @@ from .serializers import (
     MedicineSerializer,
     PharmacyInventorySerializer,
     ReviewSerializer,
+    haversine_km,
 )
 
 
@@ -53,6 +54,17 @@ class MedicineSearchView(generics.ListAPIView):
         if open_now:
             open_ids = [inv.id for inv in qs if inv.pharmacy.is_open_now()]
             qs = qs.filter(id__in=open_ids)
+
+        lat = self.request.query_params.get('lat')
+        lng = self.request.query_params.get('lng')
+        if lat and lng:
+            try:
+                lat_f, lng_f = float(lat), float(lng)
+                items = list(qs)
+                items.sort(key=lambda inv: (haversine_km(lat_f, lng_f, inv.pharmacy.latitude, inv.pharmacy.longitude), inv.price_kes))
+                return items
+            except (TypeError, ValueError):
+                pass
         return qs
 
 
