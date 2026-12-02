@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Topbar from './components/Topbar';
 import Sidebar from './components/Sidebar';
 import Footer from './components/Footer';
@@ -24,9 +25,25 @@ function PublicOrPatientOnly({ children }) {
   return children;
 }
 
+function DocumentTitleSync() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const titles = {
+      '/': 'MediKonnect Kenya | Find Verified Pharmacy Stock',
+      '/auth': 'Patient Sign In | MediKonnect Kenya',
+      '/orders': 'My Reservations | MediKonnect Kenya',
+      '/pharmacy/login': 'Pharmacy Portal Sign In | MediKonnect Kenya',
+      '/pharmacy': 'Pharmacy Operations Portal | MediKonnect Kenya',
+    };
+    document.title = titles[pathname] || 'MediKonnect Kenya';
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <div className="d-flex flex-column min-vh-100">
+      <DocumentTitleSync />
       <Topbar />
       <div className="d-flex flex-grow-1">
         <Sidebar />
