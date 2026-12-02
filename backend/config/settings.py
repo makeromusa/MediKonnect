@@ -10,6 +10,15 @@ load_dotenv(BASE_DIR / '.env')
 SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-key')
 DEBUG = os.getenv('DEBUG', 'True') == 'True'
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',')
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        'CSRF_TRUSTED_ORIGINS',
+        'https://medikonnect-api-gvgebfa0dgc2fkf7.uaenorth-01.azurewebsites.net,https://medi-konnect-six.vercel.app',
+    ).split(',')
+    if o.strip()
+]
 
 INSTALLED_APPS = [
     'jazzmin',
