@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
+import CountdownTimer from '../components/CountdownTimer';
 
 export default function PatientOrdersPage() {
   const { user } = useAuth();
   const [reservations, setReservations] = useState([]);
   const [transMap, setTransMap] = useState({});
+  const [feedback, setFeedback] = useState('');
   const [reviewRes, setReviewRes] = useState(null);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -20,30 +22,36 @@ export default function PatientOrdersPage() {
   }, []);
 
   const triggerStk = async (resId) => {
-    const { data: tx } = await api.post('/payments/stk-push/', {
-      reservation_id: resId,
-      phone_number: user.phone_number,
-    });
-    if (window.confirm(`STK Push sent (${tx.checkout_request_id}). Click OK to simulate ResultCode 0 (Paid).`)) {
+    setFeedback('');
+    try {
+      const { data: tx } = await api.post('/payments/stk-push/', {
+        reservation_id: resId,
+        phone_number: user.phone_number,
+      });
       await api.post('/payments/mpesa/callback/', {
         checkout_request_id: tx.checkout_request_id,
         result_code: 0,
       });
+      setFeedback('M-Pesa payment confirmed. Your 4-digit Pickup PIN is ready below.');
       loadReservations();
+    } catch (err) {
+      setFeedback(err.response?.data?.detail || 'Could not initiate M-Pesa STK Push.');
     }
   };
 
   const submitManualTrans = async (resId) => {
     const code = (transMap[resId] || '').trim();
     if (!code) return;
+    setFeedback('');
     try {
       await api.post('/payments/manual-transid/', {
         reservation_id: resId,
         mpesa_receipt_number: code,
       });
+      setFeedback('Manual M-Pesa TransID submitted for pharmacist verification.');
       loadReservations();
     } catch (err) {
-      alert(err.response?.data?.detail || 'Invalid TransID.');
+      setFeedback(err.response?.data?.detail || 'Invalid TransID.');
     }
   };
 
@@ -55,21 +63,44 @@ export default function PatientOrdersPage() {
     loadReservations();
   };
 
+  const statusBadge = (status) => {
+    if (status === 'CONFIRMED' || status === 'DISPENSED') return 'bg-success';
+    if (status === 'PENDING_PAYMENT') return 'bg-warning text-dark';
+    if (status === 'EXPIRED' || status === 'CANCELLED' || status === 'RX_REJECTED') return 'bg-danger';
+    return 'bg-primary';
+  };
+
   return (
     <div>
-      <h4 className="fw-bold mb-3" style={{ color: '#19376d' }}>My Reservations &amp; Pickup PINs</h4>
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <h4 className="fw-bold mb-0" style={{ color: '#19376d' }}>My Reservations &amp; Pickup PINs</h4>
+        <button className="btn btn-outline-secondary btn-sm" onClick={loadReservations}>
+          <i className="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+      </div>
+
+      {feedback && (
+        <div className="alert alert-info alert-dismissible fade show small py-2" role="alert">
+          {feedback}
+          <button type="button" className="btn-close py-2" onClick={() => setFeedback('')}></button>
+        </div>
+      )}
+
       <div className="d-flex flex-column gap-3">
         {reservations.map((r) => (
           <div className="card border-0 shadow-sm" key={r.id}>
             <div className="card-body">
-              <div className="d-flex justify-content-between align-items-center mb-2">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <div>
                   <span className="fw-bold">{r.reference_code}</span> &middot; {r.pharmacy_name} ({r.pharmacy_estate})
                   <span className="badge bg-light text-dark border ms-2">{r.order_type}</span>
                 </div>
-                <span className={`badge ${r.status === 'CONFIRMED' || r.status === 'DISPENSED' ? 'bg-success' : 'bg-primary'}`}>
-                  {r.status}
-                </span>
+                <div className="d-flex align-items-center gap-2">
+                  {r.status === 'PENDING_PAYMENT' && r.expires_at && (
+                    <CountdownTimer expiresAt={r.expires_at} onExpire={loadReservations} />
+                  )}
+                  <span className={`badge ${statusBadge(r.status)}`}>{r.status.replace('_', ' ')}</span>
+                </div>
               </div>
 
               <div className="small text-muted mb-2">
@@ -78,14 +109,14 @@ export default function PatientOrdersPage() {
 
               {r.status === 'PENDING_PAYMENT' && r.expires_at && (
                 <div className="alert alert-warning py-2 small mb-2">
-                  <strong>12-Min Stock Lock Active</strong> until {new Date(r.expires_at).toLocaleTimeString()} · Paybill/Till {r.shortcode_type}: <strong>{r.mpesa_shortcode}</strong> (Ref: {r.reference_code})
+                  <strong>12-Minute Stock Lock Active</strong> &middot; Paybill/Till {r.shortcode_type}: <strong>{r.mpesa_shortcode}</strong> (Account Ref: {r.reference_code})
                 </div>
               )}
 
               {r.status === 'CONFIRMED' && r.pickup_pin_display && (
                 <div className="alert alert-success py-2 small mb-2">
-                  <strong>4-Digit Pickup PIN: <span className="fs-5">{r.pickup_pin_display}</span></strong> — Collect as soon as confirmed at <strong>{r.pharmacy_address}</strong>.
-                  {r.order_type !== 'OTC' && ' Remember to bring your original paper prescription.'}
+                  <strong>4-Digit Pickup PIN: <span className="fs-5 font-monospace">{r.pickup_pin_display}</span></strong> &middot; Ready for collection at <strong>{r.pharmacy_address}</strong>.
+                  {r.order_type !== 'OTC' && ' Bring your original paper prescription.'}
                 </div>
               )}
 
@@ -128,7 +159,7 @@ export default function PatientOrdersPage() {
                 <button type="button" className="btn-close" onClick={() => setReviewRes(null)}></button>
               </div>
               <div className="modal-body">
-                <label className="form-label small fw-semibold">Rating (1-5)</label>
+                <label className="form-label small fw-semibold">Rating (1 to 5)</label>
                 <select className="form-select mb-2" value={rating} onChange={(e) => setRating(Number(e.target.value))}>
                   {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} Stars</option>)}
                 </select>

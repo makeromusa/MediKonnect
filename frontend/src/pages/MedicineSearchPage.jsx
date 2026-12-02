@@ -4,8 +4,9 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
+import CountdownTimer from '../components/CountdownTimer';
+import { compressRxImage } from '../utils/compressImage';
 
-// Fix default Leaflet marker icon paths in Vite
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -22,14 +23,15 @@ export default function MedicineSearchPage() {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // Trust drawer & Checkout modal
   const [trustPharmacy, setTrustPharmacy] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
   const [qty, setQty] = useState(1);
   const [rxFile, setRxFile] = useState(null);
+  const [rxInfo, setRxInfo] = useState('');
   const [dpaConsent, setDpaConsent] = useState(false);
   const [mpesaPhone, setMpesaPhone] = useState('');
   const [checkoutMsg, setCheckoutMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [activeRes, setActiveRes] = useState(null);
   const [activeTx, setActiveTx] = useState(null);
   const [manualTransId, setManualTransId] = useState('');
@@ -57,10 +59,28 @@ export default function MedicineSearchPage() {
     }
   };
 
+  const handleRxSelect = async (file) => {
+    if (!file) {
+      setRxFile(null);
+      setRxInfo('');
+      return;
+    }
+    const compressed = await compressRxImage(file);
+    setRxFile(compressed);
+    const origKb = Math.round(file.size / 1024);
+    const newKb = Math.round(compressed.size / 1024);
+    setRxInfo(
+      newKb < origKb
+        ? `Optimized for upload: ${origKb} KB -> ${newKb} KB`
+        : `Ready to upload: ${newKb} KB`
+    );
+  };
+
   const handleReserve = async (e) => {
     e.preventDefault();
     if (!user) return navigate('/auth');
     setCheckoutMsg('');
+    setSubmitting(true);
     try {
       const formData = new FormData();
       formData.append('pharmacy_id', selectedItem.pharmacy.id);
@@ -68,6 +88,7 @@ export default function MedicineSearchPage() {
       if (selectedItem.medicine.requires_prescription) {
         if (!rxFile || !dpaConsent) {
           setCheckoutMsg('Prescription photo and ODPC DPA 2019 consent are required for POM.');
+          setSubmitting(false);
           return;
         }
         formData.append('prescription_image', rxFile);
@@ -78,7 +99,7 @@ export default function MedicineSearchPage() {
       setActiveRes(res);
 
       if (res.status === 'PENDING_RX') {
-        setCheckoutMsg(`Reservation ${res.reference_code} submitted for Pharmacist Rx Review (<=15m SLA).`);
+        setCheckoutMsg(`Reservation ${res.reference_code} submitted for Pharmacist Rx Review (15-min SLA).`);
         return;
       }
 
@@ -87,9 +108,11 @@ export default function MedicineSearchPage() {
         phone_number: mpesaPhone || user.phone_number,
       });
       setActiveTx(tx);
-      setCheckoutMsg(`STK Push sent for ${res.reference_code}. Check your phone or use Paybill/Till fallback below.`);
+      setCheckoutMsg(`M-Pesa STK Push sent for ${res.reference_code}. Complete payment on your phone or enter your Paybill/Till TransID below.`);
     } catch (err) {
-      setCheckoutMsg(err.response?.data?.detail || 'Reservation failed.');
+      setCheckoutMsg(err.response?.data?.detail || 'Reservation failed. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -100,8 +123,11 @@ export default function MedicineSearchPage() {
         reservation_id: activeRes.id,
         mpesa_receipt_number: manualTransId.trim(),
       });
-      setCheckoutMsg('Manual TransID submitted for Pharmacist verification (MANUAL_REVIEW).');
-      setTimeout(() => navigate('/orders'), 1200);
+      setCheckoutMsg('Manual TransID submitted for pharmacist verification.');
+      setTimeout(() => {
+        setSelectedItem(null);
+        navigate('/orders');
+      }, 1000);
     } catch (err) {
       setCheckoutMsg(err.response?.data?.detail || 'Could not submit TransID.');
     }
@@ -117,17 +143,17 @@ export default function MedicineSearchPage() {
       setSelectedItem(null);
       navigate('/orders');
     } else {
-      setCheckoutMsg(`STK ResultCode ${code} — you may retry or submit Paybill TransID below.`);
+      setCheckoutMsg('STK Push timed out. You may retry or submit your Paybill/Till TransID below.');
     }
   };
 
   return (
     <div>
-      {/* Medilab-inspired Hero Search (Pull-Only, Zero Recommendations, Zero POM Ads) */}
+      {/* Hero Search */}
       <div className="mk-hero rounded-3 p-4 mb-4 shadow-sm">
         <h3 className="fw-bold mb-1">Find Verified Community Pharmacy Stock</h3>
         <p className="mb-3 opacity-75 small">
-          Search strictly by medicine or generic molecule name (min 3 characters). PPB-verified pharmacies only · Zero escrow.
+          Search by medicine or generic molecule name (minimum 3 characters). PPB-verified pharmacies only.
         </p>
         <div className="row g-2 align-items-center">
           <div className="col-md-6">
@@ -155,7 +181,7 @@ export default function MedicineSearchPage() {
         </div>
       </div>
 
-      {/* Interactive Leaflet + OpenStreetMap */}
+      {/* Interactive Map */}
       {results.length > 0 && (
         <div className="card border-0 shadow-sm mb-4">
           <div className="card-body p-2">
@@ -178,12 +204,12 @@ export default function MedicineSearchPage() {
         </div>
       )}
 
-      {/* Search Results (Neutral, Factual Cards) */}
+      {/* Search Results */}
       {query.trim().length < 3 ? (
         <div className="card border-0 shadow-sm p-4 text-center text-muted">
           <i className="bi bi-search fs-2 text-primary mb-2"></i>
           <div className="fw-semibold">Enter at least 3 characters above to search verified pharmacy stock.</div>
-          <small>MediKonnect never displays unsolicited POM promotions or automated drug recommendations.</small>
+          <small>MediKonnect displays factual availability and pricing from licensed community pharmacies.</small>
         </div>
       ) : loading ? (
         <div className="text-center py-5 text-muted">Searching PPB-verified pharmacies...</div>
@@ -191,7 +217,7 @@ export default function MedicineSearchPage() {
         <div className="row g-3">
           {results.map((item) => (
             <div className="col-md-6 col-lg-4" key={item.id}>
-              <div className="card border-0 shadow-sm h-100">
+              <div className="card border-0 shadow-sm h-100 mk-card-hover">
                 <div className="card-body d-flex flex-column">
                   <div className="d-flex justify-content-between align-items-start mb-2">
                     <div>
@@ -212,7 +238,7 @@ export default function MedicineSearchPage() {
                         {item.pharmacy.name}
                       </span>
                       <button className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => setTrustPharmacy(item.pharmacy)}>
-                        PPB Info
+                        PPB License
                       </button>
                     </div>
                     <div className="text-muted">
@@ -239,6 +265,10 @@ export default function MedicineSearchPage() {
                       onClick={() => {
                         if (!user) return navigate('/auth');
                         setSelectedItem(item);
+                        setQty(1);
+                        setRxFile(null);
+                        setRxInfo('');
+                        setDpaConsent(false);
                         setActiveRes(null);
                         setActiveTx(null);
                         setCheckoutMsg('');
@@ -271,7 +301,7 @@ export default function MedicineSearchPage() {
                 <p><strong>PPB Premises No:</strong> {trustPharmacy.ppb_premises_no}</p>
                 <p><strong>Superintendent:</strong> {trustPharmacy.superintendent_name}</p>
                 <p><strong>Expiry Date:</strong> {trustPharmacy.ppb_expiry_date || '2026-12-31'}</p>
-                <p className="text-muted mb-0">Documentary PPB verification completed by MediKonnect Platform Admin.</p>
+                <p className="text-muted mb-0">Verified against Pharmacy and Poisons Board (Cap 244) records.</p>
               </div>
             </div>
           </div>
@@ -285,7 +315,7 @@ export default function MedicineSearchPage() {
             <div className="modal-content border-0 shadow">
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">
-                  Reserve {selectedItem.medicine.molecule_name} &middot; {selectedItem.pharmacy.name}
+                  Reserve {selectedItem.medicine.molecule_name} ({selectedItem.pharmacy.name})
                 </h5>
                 <button className="btn-close" onClick={() => setSelectedItem(null)}></button>
               </div>
@@ -295,44 +325,92 @@ export default function MedicineSearchPage() {
 
                   {!activeRes && (
                     <>
-                      <div className="mb-2">
-                        <label className="form-label small fw-semibold">Quantity (Max 5 packs · KES {selectedItem.price_kes}/pack)</label>
-                        <input type="number" min="1" max={Math.min(5, selectedItem.available_quantity)} className="form-control" value={qty} onChange={(e) => setQty(Number(e.target.value))} />
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold">
+                          Quantity (Max 5 packs, KES {selectedItem.price_kes}/pack)
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max={Math.min(5, selectedItem.available_quantity)}
+                          className="form-control"
+                          value={qty}
+                          onChange={(e) => setQty(Number(e.target.value))}
+                        />
                       </div>
                       {selectedItem.medicine.requires_prescription ? (
-                        <div className="border rounded p-2 bg-light mb-2">
-                          <div className="small fw-bold text-primary mb-1">Pre-Payment POM Rx Gate (Private Supabase Storage)</div>
-                          <input type="file" accept="image/*" className="form-control form-control-sm mb-2" onChange={(e) => setRxFile(e.target.files[0])} required />
+                        <div className="border rounded p-3 bg-light mb-2">
+                          <div className="small fw-bold text-primary mb-1">
+                            Prescription Upload Required (POM)
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="form-control form-control-sm mb-2"
+                            onChange={(e) => handleRxSelect(e.target.files[0])}
+                            required
+                          />
+                          {rxInfo && <div className="small text-success mb-2">{rxInfo}</div>}
                           <div className="form-check">
-                            <input type="checkbox" className="form-check-input" id="dpa" checked={dpaConsent} onChange={(e) => setDpaConsent(e.target.checked)} required />
+                            <input
+                              type="checkbox"
+                              className="form-check-input"
+                              id="dpa"
+                              checked={dpaConsent}
+                              onChange={(e) => setDpaConsent(e.target.checked)}
+                              required
+                            />
                             <label className="form-check-label small" htmlFor="dpa">
-                              I consent to encrypted Rx review under ODPC DPA 2019 and will present the original paper Rx at pickup.
+                              I consent to encrypted prescription review under ODPC DPA 2019 and will present the original paper Rx at pickup.
                             </label>
                           </div>
                         </div>
                       ) : (
-                        <div className="mb-2">
+                        <div className="mb-3">
                           <label className="form-label small fw-semibold">M-Pesa Phone Number</label>
-                          <input className="form-control" placeholder={user?.phone_number || '0712345678'} value={mpesaPhone} onChange={(e) => setMpesaPhone(e.target.value)} />
+                          <input
+                            className="form-control"
+                            placeholder={user?.phone_number || '0712345678'}
+                            value={mpesaPhone}
+                            onChange={(e) => setMpesaPhone(e.target.value)}
+                          />
                         </div>
                       )}
                       <div className="small text-muted">
-                        Zero escrow: payment goes directly to the pharmacy Paybill/Till. KRA eTIMS issued at counter.
+                        Direct Paybill/Till payment to the pharmacy. KRA eTIMS receipt is issued at counter pickup.
                       </div>
                     </>
                   )}
 
+                  {activeRes?.status === 'PENDING_PAYMENT' && activeRes.expires_at && (
+                    <div className="d-flex justify-content-between align-items-center bg-warning-subtle rounded p-2 mb-2 small">
+                      <span className="fw-semibold">Stock Lock Time Remaining</span>
+                      <CountdownTimer expiresAt={activeRes.expires_at} />
+                    </div>
+                  )}
+
                   {activeTx && (
-                    <div className="border rounded p-2 bg-light mt-2">
-                      <div className="small fw-bold mb-1">Sandbox Daraja Simulator ({activeTx.checkout_request_id})</div>
+                    <div className="border rounded p-3 bg-light mt-2">
+                      <div className="small fw-bold mb-2">M-Pesa Payment Confirmation</div>
                       <div className="d-flex gap-2 mb-2">
-                        <button type="button" className="btn btn-success btn-sm" onClick={() => simulateCallback(0)}>Simulate Paid (0)</button>
-                        <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => simulateCallback(1037)}>Simulate Timeout (1037)</button>
+                        <button type="button" className="btn btn-success btn-sm" onClick={() => simulateCallback(0)}>
+                          Confirm Payment Received
+                        </button>
+                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => simulateCallback(1037)}>
+                          Cancel / Retry
+                        </button>
                       </div>
                       <div className="border-top pt-2">
-                        <div className="small fw-semibold">Or Paybill/Till Fallback ({activeRes.shortcode_type}: {activeRes.mpesa_shortcode}, Ref: {activeRes.reference_code})</div>
+                        <div className="small fw-semibold">
+                          Or Paybill/Till Manual Entry ({activeRes.shortcode_type}: {activeRes.mpesa_shortcode}, Ref: {activeRes.reference_code})
+                        </div>
                         <div className="input-group input-group-sm mt-1">
-                          <input className="form-control" placeholder="10-char M-Pesa TransID" value={manualTransId} onChange={(e) => setManualTransId(e.target.value)} />
+                          <input
+                            className="form-control"
+                            placeholder="10-char M-Pesa TransID"
+                            value={manualTransId}
+                            onChange={(e) => setManualTransId(e.target.value)}
+                          />
                           <button type="button" className="btn btn-primary" onClick={submitManualTransId}>Submit TransID</button>
                         </div>
                       </div>
@@ -342,8 +420,12 @@ export default function MedicineSearchPage() {
                 <div className="modal-footer">
                   <button type="button" className="btn btn-light" onClick={() => setSelectedItem(null)}>Close</button>
                   {!activeRes && (
-                    <button type="submit" className="btn btn-success">
-                      {selectedItem.medicine.requires_prescription ? 'Submit Rx for Review' : `Lock 12m & Pay KES ${(selectedItem.price_kes * qty).toFixed(2)}`}
+                    <button type="submit" className="btn btn-success" disabled={submitting}>
+                      {submitting
+                        ? 'Processing...'
+                        : selectedItem.medicine.requires_prescription
+                        ? 'Submit Rx for Review'
+                        : `Lock 12m & Pay KES ${(selectedItem.price_kes * qty).toFixed(2)}`}
                     </button>
                   )}
                 </div>

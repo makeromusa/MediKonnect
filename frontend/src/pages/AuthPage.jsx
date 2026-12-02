@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function AuthPage() {
@@ -11,15 +11,6 @@ export default function AuthPage() {
     phone_number: '',
     password: '',
     display_name: '',
-    role: 'PATIENT',
-    pharmacy_name: '',
-    estate: '',
-    ppb_premises_no: '',
-    superintendent_name: '',
-    superintendent_ppb_no: '',
-    mpesa_shortcode: '',
-    shortcode_type: 'PAYBILL',
-    indemnity_signed: false,
   });
 
   const handleSubmit = async (e) => {
@@ -28,35 +19,47 @@ export default function AuthPage() {
     try {
       const user = mode === 'login'
         ? await login(form.phone_number, form.password)
-        : await register(form);
-      if (user.role === 'PHARMACY') navigate('/pharmacy');
-      else navigate('/');
-    } catch (err) {
-      setError(err.response?.data?.detail || JSON.stringify(err.response?.data) || 'Authentication failed.');
-    }
-  };
+        : await register({ ...form, role: 'PATIENT' });
 
-  const quickLogin = async (username, password) => {
-    setError('');
-    try {
-      const user = await login(username, password);
-      if (user.role === 'PHARMACY') navigate('/pharmacy');
-      else navigate('/');
-    } catch {
-      setError('Demo login failed. Ensure Django backend is running on port 8000.');
+      if (user.role === 'PHARMACY') {
+        navigate('/pharmacy');
+      } else {
+        navigate('/');
+      }
+    } catch (err) {
+      const data = err.response?.data;
+      const msg = data?.detail || (typeof data === 'object' ? Object.values(data).flat().join(' ') : null);
+      setError(msg || 'Authentication failed. Please check your credentials.');
     }
   };
 
   return (
-    <div className="row justify-content-center py-3">
+    <div className="row justify-content-center py-4">
       <div className="col-md-6 col-lg-5">
         <div className="card border-0 shadow-sm">
           <div className="card-body p-4">
+            <div className="text-center mb-3">
+              <h5 className="fw-bold mb-1" style={{ color: '#19376d' }}>
+                {mode === 'login' ? 'Patient Sign In' : 'Create Patient Account'}
+              </h5>
+              <p className="text-muted small mb-0">
+                Search verified pharmacies, reserve medicines, and get your pickup PIN.
+              </p>
+            </div>
+
             <div className="btn-group w-100 mb-3">
-              <button type="button" className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setMode('login')}>
+              <button
+                type="button"
+                className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline-primary'}`}
+                onClick={() => { setMode('login'); setError(''); }}
+              >
                 Sign In
               </button>
-              <button type="button" className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setMode('register')}>
+              <button
+                type="button"
+                className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline-primary'}`}
+                onClick={() => { setMode('register'); setError(''); }}
+              >
                 Register
               </button>
             </div>
@@ -64,78 +67,53 @@ export default function AuthPage() {
             {error && <div className="alert alert-danger py-2 small">{error}</div>}
 
             <form onSubmit={handleSubmit}>
-              <div className="mb-2">
-                <label className="form-label small fw-semibold">
-                  {mode === 'login' ? 'Phone (e.g. 254712345678)' : 'M-Pesa Phone Number (07XX / 2547XX)'}
-                </label>
-                <input className="form-control" required value={form.phone_number} onChange={(e) => setForm({ ...form, phone_number: e.target.value })} />
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">M-Pesa Phone Number</label>
+                <input
+                  className="form-control"
+                  placeholder="0712345678 or 254712345678"
+                  required
+                  value={form.phone_number}
+                  onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
+                />
               </div>
-              <div className="mb-2">
+
+              <div className="mb-3">
                 <label className="form-label small fw-semibold">Password</label>
-                <input type="password" className="form-control" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                <input
+                  type="password"
+                  className="form-control"
+                  required
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
               </div>
 
               {mode === 'register' && (
-                <>
-                  <div className="mb-2">
-                    <label className="form-label small fw-semibold">Display Name / Initials (ODPC Minimal Info)</label>
-                    <input className="form-control" placeholder="e.g. Kevin M." value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">Display Name or Initials</label>
+                  <input
+                    className="form-control"
+                    placeholder="e.g. Wanjiku M."
+                    value={form.display_name}
+                    onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+                  />
+                  <div className="form-text small">
+                    Only your phone number and display name are collected (ODPC Data Protection Act 2019).
                   </div>
-                  <div className="mb-2">
-                    <label className="form-label small fw-semibold">Account Type</label>
-                    <select className="form-select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                      <option value="PATIENT">Patient / Caregiver</option>
-                      <option value="PHARMACY">PPB-Licensed Pharmacy</option>
-                    </select>
-                  </div>
-
-                  {form.role === 'PHARMACY' && (
-                    <div className="border rounded p-3 bg-light mb-2">
-                      <div className="small fw-bold text-primary mb-2">PPB Cap 244 &amp; Direct M-Pesa Onboarding</div>
-                      <input className="form-control form-control-sm mb-2" placeholder="Pharmacy Name" required value={form.pharmacy_name} onChange={(e) => setForm({ ...form, pharmacy_name: e.target.value })} />
-                      <input className="form-control form-control-sm mb-2" placeholder="Estate / Town (e.g. Roysambu)" required value={form.estate} onChange={(e) => setForm({ ...form, estate: e.target.value })} />
-                      <input className="form-control form-control-sm mb-2" placeholder="PPB Premises License No." required value={form.ppb_premises_no} onChange={(e) => setForm({ ...form, ppb_premises_no: e.target.value })} />
-                      <input className="form-control form-control-sm mb-2" placeholder="Superintendent Pharmacist Name" required value={form.superintendent_name} onChange={(e) => setForm({ ...form, superintendent_name: e.target.value })} />
-                      <input className="form-control form-control-sm mb-2" placeholder="Superintendent PPB Practice No." required value={form.superintendent_ppb_no} onChange={(e) => setForm({ ...form, superintendent_ppb_no: e.target.value })} />
-                      <div className="row g-2 mb-2">
-                        <div className="col-5">
-                          <select className="form-select form-select-sm" value={form.shortcode_type} onChange={(e) => setForm({ ...form, shortcode_type: e.target.value })}>
-                            <option value="PAYBILL">Paybill</option>
-                            <option value="TILL">Till</option>
-                          </select>
-                        </div>
-                        <div className="col-7">
-                          <input className="form-control form-control-sm" placeholder="M-Pesa Shortcode" required value={form.mpesa_shortcode} onChange={(e) => setForm({ ...form, mpesa_shortcode: e.target.value })} />
-                        </div>
-                      </div>
-                      <div className="form-check">
-                        <input type="checkbox" className="form-check-input" id="indemnity" checked={form.indemnity_signed} onChange={(e) => setForm({ ...form, indemnity_signed: e.target.checked })} required />
-                        <label className="form-check-label small" htmlFor="indemnity">
-                          I attest all PPB licenses are active and accept Cap 244 Compliance &amp; Indemnity.
-                        </label>
-                      </div>
-                    </div>
-                  )}
-                </>
+                </div>
               )}
 
-              <button className="btn btn-success w-100 mt-2" disabled={loading}>
+              <button className="btn btn-success w-100 py-2 fw-semibold" disabled={loading}>
                 {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
               </button>
             </form>
 
-            <hr />
-            <div className="small text-muted fw-semibold mb-2">Demo Day Quick Logins:</div>
-            <div className="d-flex flex-wrap gap-2">
-              <button className="btn btn-outline-secondary btn-sm" onClick={() => quickLogin('254712345678', 'patient123')}>
-                Patient (Kevin)
-              </button>
-              <button className="btn btn-outline-secondary btn-sm" onClick={() => quickLogin('254722334455', 'pharmacy123')}>
-                Pharmacy (Dr. Kamau)
-              </button>
-              <a href="http://127.0.0.1:8000/admin/" target="_blank" rel="noreferrer" className="btn btn-outline-primary btn-sm">
-                Django Admin (UI 3)
-              </a>
+            <div className="text-center border-top mt-4 pt-3 small text-muted">
+              Licensed community pharmacy?{' '}
+              <Link to="/pharmacy/login" className="fw-semibold text-decoration-none" style={{ color: '#19376d' }}>
+                Go to Pharmacy Portal
+              </Link>
             </div>
           </div>
         </div>
