@@ -1,7 +1,17 @@
+import math
 from django.db.models import Avg
 from django.utils import timezone
 from rest_framework import serializers
 from .models import InventoryItem, Medicine, Pharmacy, Review
+
+
+def haversine_km(lat1, lng1, lat2, lng2):
+    r = 6371.0
+    p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+    dp = math.radians(float(lat2) - float(lat1))
+    dl = math.radians(float(lng2) - float(lng1))
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return round(2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 2)
 
 
 class MedicineSerializer(serializers.ModelSerializer):
@@ -47,6 +57,7 @@ class MedicineSearchSerializer(serializers.ModelSerializer):
     stock_badge = serializers.SerializerMethodField()
     freshness_label = serializers.SerializerMethodField()
     freshness_color = serializers.SerializerMethodField()
+    distance_km = serializers.SerializerMethodField()
 
     class Meta:
         model = InventoryItem
@@ -54,7 +65,21 @@ class MedicineSearchSerializer(serializers.ModelSerializer):
             'id', 'medicine', 'pharmacy', 'price_kes',
             'available_quantity', 'is_available', 'stock_badge',
             'last_verified_at', 'freshness_label', 'freshness_color',
+            'distance_km',
         ]
+
+    def get_distance_km(self, obj):
+        request = self.context.get('request')
+        if not request:
+            return None
+        try:
+            lat = request.query_params.get('lat')
+            lng = request.query_params.get('lng')
+            if lat is None or lng is None or lat == '' or lng == '':
+                return None
+            return haversine_km(lat, lng, obj.pharmacy.latitude, obj.pharmacy.longitude)
+        except (TypeError, ValueError):
+            return None
 
     def get_stock_badge(self, obj):
         if not obj.is_available or obj.available_quantity == 0:

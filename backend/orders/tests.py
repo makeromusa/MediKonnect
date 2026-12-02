@@ -1,3 +1,202 @@
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+from rest_framework.test import APITestCase
+from accounts.models import User
+from pharmacy.models import GenericMolecule, InventoryItem, Medicine, Pharmacy
 
-# Create your tests here.
+
+class MediKonnectComplianceAndOrderTests(APITestCase):
+    def setUp(self):
+        self.patient = User.objects.create_user(
+            username='254712345678',
+            phone_number='254712345678',
+            password='password123',
+            role='PATIENT',
+            display_name='Kevin M.',
+        )
+        self.pharm_user = User.objects.create_user(
+            username='254722334455',
+            phone_number='254722334455',
+            password='password123',
+            role='PHARMACY',
+            display_name='Dr. Kamau',
+        )
+        self.admin_user = User.objects.create_superuser(
+            username='admin_test',
+            phone_number='254700000001',
+            password='password123',
+        )
+        self.pharmacy = Pharmacy.objects.create(
+            owner=self.pharm_user,
+            name='Roysambu Care Chemist',
+            estate='Roysambu',
+            address='TRM Drive',
+            latitude='-1.218500',
+            longitude='36.889200',
+            ppb_premises_no='PPB-PR-88210',
+            superintendent_name='Dr. Peter Kamau',
+            superintendent_ppb_no='PPB-SUP-1001',
+            mpesa_shortcode='174379',
+            is_verified=True,
+            is_24_hours=True,
+            indemnity_signed=True,
+        )
+        self.unverified_user = User.objects.create_user(
+            username='254799887766',
+            phone_number='254799887766',
+            password='password123',
+            role='PHARMACY',
+        )
+        self.unverified_pharmacy = Pharmacy.objects.create(
+            owner=self.unverified_user,
+            name='Unverified Chemist',
+            estate='Kasarani',
+            address='Seasons',
+            latitude='-1.225400',
+            longitude='36.901200',
+            ppb_premises_no='PPB-PR-00000',
+            superintendent_name='Test',
+            superintendent_ppb_no='PPB-SUP-0000',
+            mpesa_shortcode='174379',
+            is_verified=False,
+            is_24_hours=True,
+        )
+
+        paracetamol = GenericMolecule.objects.create(name='Paracetamol')
+        morphine = GenericMolecule.objects.create(name='Morphine')
+        amox = GenericMolecule.objects.create(name='Amoxicillin')
+
+        self.otc_med = Medicine.objects.create(
+            molecule=paracetamol,
+            brand_name='Panadol',
+            dosage_form='Tablet',
+            strength='500mg',
+            schedule_class='OTC',
+        )
+        self.blocked_med = Medicine.objects.create(
+            molecule=morphine,
+            brand_name='Morphine',
+            dosage_form='Tablet',
+            strength='10mg',
+            schedule_class='CONTROLLED_BLOCKED',
+        )
+        self.pom_med = Medicine.objects.create(
+            molecule=amox,
+            brand_name='Amoxil',
+            dosage_form='Capsule',
+            strength='500mg',
+            schedule_class='POM',
+        )
+
+        self.otc_inv = InventoryItem.objects.create(
+            pharmacy=self.pharmacy,
+            medicine=self.otc_med,
+            price_kes='120.00',
+            available_quantity=20,
+            last_verified_at=timezone.now(),
+        )
+        InventoryItem.objects.create(
+            pharmacy=self.pharmacy,
+            medicine=self.blocked_med,
+            price_kes='500.00',
+            available_quantity=5,
+            last_verified_at=timezone.now(),
+        )
+        InventoryItem.objects.create(
+            pharmacy=self.unverified_pharmacy,
+            medicine=self.otc_med,
+            price_kes='90.00',
+            available_quantity=10,
+            last_verified_at=timezone.now(),
+        )
+        self.pom_inv = InventoryItem.objects.create(
+            pharmacy=self.pharmacy,
+            medicine=self.pom_med,
+            price_kes='350.00',
+            available_quantity=10,
+            last_verified_at=timezone.now(),
+        )
+
+    def test_pull_only_search_and_ppb_gates(self):
+        res_short = self.client.get('/api/medicines/search/?q=Pa')
+        self.assertEqual(res_short.status_code, 200)
+        self.assertEqual(res_short.json()['results'], [])
+
+        res_blocked = self.client.get('/api/medicines/search/?q=Morphine')
+        self.assertEqual(res_blocked.status_code, 200)
+        self.assertEqual(res_blocked.json()['results'], [])
+
+        res_ok = self.client.get('/api/medicines/search/?q=Para&lat=-1.2185&lng=36.8892')
+        self.assertEqual(res_ok.status_code, 200)
+        results = res_ok.json()['results']
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]['pharmacy']['name'], 'Roysambu Care Chemist')
+        self.assertEqual(results[0]['distance_km'], 0.0)
+
+    def test_otc_reservation_pack_limit_and_full_dispense_flow(self):
+        self.client.force_authenticate(user=self.patient)
+
+        # Max 5 packs per item
+        over_cap = self.client.post('/api/reservations/', {
+            'pharmacy_id': self.pharmacy.id,
+            'items': [{'inventory_item_id': self.otc_inv.id, 'quantity': 6}],
+        }, format='json')
+        self.assertEqual(over_cap.status_code, 400)
+
+        # Valid reservation
+        res = self.client.post('/api/reservations/', {
+            'pharmacy_id': self.pharmacy.id,
+            'items': [{'inventory_item_id': self.otc_inv.id, 'quantity': 2}],
+        }, format='json')
+        self.assertEqual(res.status_code, 201)
+        res_id = res.json()['id']
+        self.assertEqual(res.json()['status'], 'PENDING_PAYMENT')
+
+        # Callback confirms and generates 4-digit PIN
+        from payments.models import PaymentTransaction
+        tx = PaymentTransaction.objects.create(
+            reservation_id=res_id,
+            channel='STK_PUSH',
+            checkout_request_id='ws_CO_TEST_12345',
+            phone_number='254712345678',
+            amount_kes='240.00',
+            status='PENDING',
+        )
+        cb = self.client.post('/api/payments/mpesa/callback/', {
+            'checkout_request_id': tx.checkout_request_id,
+            'result_code': 0,
+        }, format='json')
+        self.assertEqual(cb.status_code, 200)
+
+        order = self.client.get(f'/api/reservations/{res_id}/').json()
+        self.assertEqual(order['status'], 'CONFIRMED')
+        pin = order['pickup_pin_display']
+        self.assertEqual(len(pin), 4)
+
+        # Pharmacy dispenses with PIN
+        self.client.force_authenticate(user=self.pharm_user)
+        disp = self.client.post(f'/api/reservations/{res_id}/dispense/', {
+            'pickup_pin': pin,
+            'paper_rx_sighted': True,
+            'etims_receipt_no': 'ETIMS-TEST-01',
+        }, format='json')
+        self.assertEqual(disp.status_code, 200)
+        self.assertEqual(disp.json()['status'], 'DISPENSED')
+
+    def test_pom_rx_gate_and_admin_blocked_from_rx_url(self):
+        self.client.force_authenticate(user=self.patient)
+        img = SimpleUploadedFile('rx.jpg', b'fake-jpeg-bytes', content_type='image/jpeg')
+        res = self.client.post('/api/reservations/', {
+            'pharmacy_id': self.pharmacy.id,
+            'items': f'[{{"inventory_item_id": {self.pom_inv.id}, "quantity": 1}}]',
+            'prescription_image': img,
+            'dpa_consent': 'true',
+        })
+        self.assertEqual(res.status_code, 201)
+        res_id = res.json()['id']
+        self.assertEqual(res.json()['status'], 'PENDING_RX')
+
+        # Admin strictly blocked from Rx image URL (ODPC DPA 2019)
+        self.client.force_authenticate(user=self.admin_user)
+        blocked = self.client.get(f'/api/reservations/{res_id}/rx-url/')
+        self.assertEqual(blocked.status_code, 403)
