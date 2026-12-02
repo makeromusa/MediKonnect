@@ -17,23 +17,38 @@ body {
 }
 
 .mk-sidebar {
-  min-width: 245px;
-  min-height: calc(100vh - 64px);
+  min-width: 240px;
+  min-height: calc(100vh - 110px);
   background: #ffffff;
   border-right: 1px solid #e2e8f0;
 }
 
 .mk-nav-link {
   color: #334155;
-  border-radius: 6px;
-  padding: 9px 14px;
+  border-radius: 8px;
+  padding: 10px 14px;
   margin-bottom: 4px;
   font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mk-nav-link:hover {
+  background-color: #f1f5f9;
+  color: var(--mk-navy);
 }
 
 .mk-nav-link.active {
   background-color: var(--mk-navy);
   color: #ffffff !important;
+}
+
+.mk-card-hover {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mk-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0.5rem 1.25rem rgba(25, 55, 109, 0.08) !important;
 }
 
 .leaflet-container {

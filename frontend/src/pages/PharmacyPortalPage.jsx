@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api';
 import StatCard from '../components/StatCard';
+import CountdownTimer from '../components/CountdownTimer';
 
 export default function PharmacyPortalPage() {
   const [stats, setStats] = useState(null);
@@ -10,6 +11,7 @@ export default function PharmacyPortalPage() {
   const [pinMap, setPinMap] = useState({});
   const [etimsMap, setEtimsMap] = useState({});
   const [sightedMap, setSightedMap] = useState({});
+  const [feedback, setFeedback] = useState('');
 
   const loadAll = async () => {
     const [stRes, invRes, resRes, manRes] = await Promise.all([
@@ -30,6 +32,7 @@ export default function PharmacyPortalPage() {
 
   const confirmAccurate = async (id) => {
     await api.post(`/pharmacy/inventory/${id}/confirm-accurate/`);
+    setFeedback('Stock accuracy heartbeat updated.');
     loadAll();
   };
 
@@ -45,32 +48,58 @@ export default function PharmacyPortalPage() {
 
   const reviewRx = async (id, decision) => {
     await api.post(`/reservations/${id}/review-rx/`, { decision });
+    setFeedback(decision === 'APPROVED' ? 'Prescription approved. 12-minute stock lock started.' : 'Prescription rejected.');
     loadAll();
   };
 
   const verifyManual = async (txId, approved) => {
     await api.post(`/payments/${txId}/verify-manual/`, { approved });
+    setFeedback(approved ? 'M-Pesa payment verified and Pickup PIN issued.' : 'M-Pesa TransID rejected.');
     loadAll();
   };
 
   const dispenseReservation = async (res) => {
+    setFeedback('');
     try {
       await api.post(`/reservations/${res.id}/dispense/`, {
         pickup_pin: pinMap[res.id] || '',
         paper_rx_sighted: res.order_type === 'OTC' ? true : Boolean(sightedMap[res.id]),
         etims_receipt_no: etimsMap[res.id] || '',
       });
+      setFeedback(`Order ${res.reference_code} dispensed successfully.`);
       loadAll();
     } catch (err) {
-      alert(err.response?.data?.detail || 'Dispense failed.');
+      setFeedback(err.response?.data?.detail || 'Dispense failed. Check the 4-digit Pickup PIN.');
     }
+  };
+
+  const statusBadge = (status) => {
+    if (status === 'CONFIRMED' || status === 'DISPENSED') return 'bg-success';
+    if (status === 'PENDING_PAYMENT') return 'bg-warning text-dark';
+    if (status === 'EXPIRED' || status === 'CANCELLED' || status === 'RX_REJECTED') return 'bg-danger';
+    return 'bg-info text-dark';
   };
 
   return (
     <div>
-      <h4 className="fw-bold mb-3" style={{ color: '#19376d' }}>
-        NiceAdmin Pharmacy Portal {stats?.pharmacy_name ? `— ${stats.pharmacy_name}` : ''}
-      </h4>
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h4 className="fw-bold mb-0" style={{ color: '#19376d' }}>Pharmacy Operations Portal</h4>
+          {stats?.pharmacy_name && (
+            <div className="small text-muted">{stats.pharmacy_name}</div>
+          )}
+        </div>
+        <button className="btn btn-outline-secondary btn-sm" onClick={loadAll}>
+          <i className="bi bi-arrow-clockwise me-1"></i>Refresh Queue
+        </button>
+      </div>
+
+      {feedback && (
+        <div className="alert alert-info alert-dismissible fade show small py-2" role="alert">
+          {feedback}
+          <button type="button" className="btn-close py-2" onClick={() => setFeedback('')}></button>
+        </div>
+      )}
 
       {stats && (
         <div className="row g-3 mb-4">
@@ -84,7 +113,7 @@ export default function PharmacyPortalPage() {
       {/* Manual M-Pesa TransID Verification Queue */}
       {manualQueue.length > 0 && (
         <div className="card border-0 shadow-sm mb-4">
-          <div className="card-header bg-white fw-bold text-primary">Manual Paybill/Till TransID Review (Zero Escrow)</div>
+          <div className="card-header bg-white fw-bold text-primary">Manual Paybill / Till TransID Review</div>
           <div className="card-body table-responsive">
             <table className="table align-middle small mb-0">
               <thead>
@@ -109,9 +138,9 @@ export default function PharmacyPortalPage() {
         </div>
       )}
 
-      {/* Reservations Queue: PENDING_RX, 12m Locks, CONFIRMED Pickup */}
+      {/* Reservations Queue */}
       <div className="card border-0 shadow-sm mb-4">
-        <div className="card-header bg-white fw-bold">Reservations, Rx Review &amp; 4-Digit Pickup PIN Handover</div>
+        <div className="card-header bg-white fw-bold">Reservations, Rx Review &amp; Counter Handover</div>
         <div className="card-body table-responsive">
           <table className="table align-middle small mb-0">
             <thead>
@@ -123,10 +152,12 @@ export default function PharmacyPortalPage() {
                   <td className="fw-bold">{r.reference_code} ({r.order_type})</td>
                   <td>{r.patient_name}</td>
                   <td>{r.items.map((i) => `${i.medicine_name} x${i.quantity}`).join(', ')}</td>
-                  <td><span className="badge bg-info text-dark">{r.status}</span></td>
+                  <td>
+                    <span className={`badge ${statusBadge(r.status)}`}>{r.status.replace('_', ' ')}</span>
+                  </td>
                   <td>
                     {r.status === 'PENDING_RX' && (
-                      <div className="d-flex gap-1">
+                      <div className="d-flex flex-wrap gap-1">
                         <button
                           className="btn btn-outline-primary btn-sm"
                           onClick={async () => {
@@ -134,18 +165,21 @@ export default function PharmacyPortalPage() {
                               const { data } = await api.get(`/reservations/${r.id}/rx-url/`);
                               window.open(data.signed_url, '_blank', 'noopener,noreferrer');
                             } catch (err) {
-                              alert(err.response?.data?.detail || 'Could not load Rx.');
+                              setFeedback(err.response?.data?.detail || 'Could not load prescription image.');
                             }
                           }}
                         >
                           View Rx
                         </button>
-                        <button className="btn btn-success btn-sm" onClick={() => reviewRx(r.id, 'APPROVED')}>Approve Rx (Start 12m Lock)</button>
+                        <button className="btn btn-success btn-sm" onClick={() => reviewRx(r.id, 'APPROVED')}>Approve Rx</button>
                         <button className="btn btn-outline-danger btn-sm" onClick={() => reviewRx(r.id, 'REJECTED')}>Reject</button>
                       </div>
                     )}
                     {r.status === 'PENDING_PAYMENT' && (
-                      <span className="badge bg-warning text-dark">SET ASIDE — RESERVED (12m Lock)</span>
+                      <div className="d-flex align-items-center gap-2">
+                        <span className="badge bg-warning-subtle text-dark border">SET ASIDE</span>
+                        {r.expires_at && <CountdownTimer expiresAt={r.expires_at} onExpire={loadAll} />}
+                      </div>
                     )}
                     {r.status === 'CONFIRMED' && (
                       <div className="d-flex flex-wrap gap-1 align-items-center">
@@ -165,7 +199,12 @@ export default function PharmacyPortalPage() {
                         />
                         {r.order_type !== 'OTC' && (
                           <div className="form-check form-check-inline mb-0">
-                            <input type="checkbox" className="form-check-input" checked={Boolean(sightedMap[r.id])} onChange={(e) => setSightedMap({ ...sightedMap, [r.id]: e.target.checked })} />
+                            <input
+                              type="checkbox"
+                              className="form-check-input"
+                              checked={Boolean(sightedMap[r.id])}
+                              onChange={(e) => setSightedMap({ ...sightedMap, [r.id]: e.target.checked })}
+                            />
                             <label className="form-check-label">Paper Rx Sighted</label>
                           </div>
                         )}
@@ -175,14 +214,17 @@ export default function PharmacyPortalPage() {
                   </td>
                 </tr>
               ))}
+              {reservations.length === 0 && (
+                <tr><td colSpan="5" className="text-center text-muted py-3">No reservations in queue.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Inventory & 1-Tap Heartbeat */}
+      {/* Live Inventory & 1-Tap Heartbeat */}
       <div className="card border-0 shadow-sm">
-        <div className="card-header bg-white fw-bold">Live Inventory &amp; 1-Tap Stock Heartbeat</div>
+        <div className="card-header bg-white fw-bold">Live Inventory &amp; Stock Heartbeat</div>
         <div className="card-body table-responsive">
           <table className="table align-middle small mb-0">
             <thead>

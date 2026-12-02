@@ -85,6 +85,7 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_DIRS = [BASE_DIR / 'static']
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
@@ -123,14 +124,14 @@ SPECTACULAR_SETTINGS = {
 }
 
 JAZZMIN_SETTINGS = {
-    'site_title': 'MediKonnect PPB Admin',
+    'site_title': 'MediKonnect Admin',
     'site_header': 'MediKonnect',
-    'site_brand': 'MediKonnect Governance',
-    'welcome_sign': 'MediKonnect PPB & Compliance Console (UI 3)',
-    'copyright': 'MediKonnect Kenya · Cap 244 & ODPC Compliant',
-    'topmenu_links': [
-        {'name': 'Swagger API Docs', 'url': '/api/docs/', 'new_window': True},
-    ],
+    'site_brand': 'MediKonnect Admin',
+    'welcome_sign': 'MediKonnect PPB & Compliance Console',
+    'copyright': 'Designed by Asman Musa',
+    'show_ui_builder': False,
+    'custom_css': 'admin/css/mk_admin.css',
+    'custom_js': 'admin/js/mk_admin.js',
     'icons': {
         'accounts.User': 'fas fa-users',
         'pharmacy.Pharmacy': 'fas fa-clinic-medical',
@@ -141,6 +142,14 @@ JAZZMIN_SETTINGS = {
         'orders.Reservation': 'fas fa-clipboard-check',
         'payments.PaymentTransaction': 'fas fa-money-check-alt',
     },
+}
+
+JAZZMIN_UI_TWEAKS = {
+    'theme': 'flatly',
+    'navbar': 'navbar-white navbar-light',
+    'sidebar': 'sidebar-dark-primary',
+    'accent': 'accent-teal',
+    'brand_colour': 'navbar-navy',
 }
 
 # M-Pesa Daraja Configuration (from .env)
