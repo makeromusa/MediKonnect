@@ -13,7 +13,7 @@ class Command(BaseCommand):
         admin, _ = User.objects.get_or_create(
             username='admin',
             defaults={
-                'display_name': 'Dennis (PPB Admin)',
+                'display_name': 'Asman Musa (PPB Admin)',
                 'role': 'ADMIN',
                 'phone_number': '254700000001',
                 'is_staff': True,
