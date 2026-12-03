@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
@@ -24,6 +24,8 @@ export default function MedicineSearchPage() {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   const [trustPharmacy, setTrustPharmacy] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -38,14 +40,37 @@ export default function MedicineSearchPage() {
   const [activeTx, setActiveTx] = useState(null);
   const [manualTransId, setManualTransId] = useState('');
 
+  const fetchMedicines = useCallback(async (signal) => {
+    setLoading(true);
+    setSearchError('');
+    try {
+      const params = { q: query.trim(), estate, open_now: openOnly };
+      if (userCoords) {
+        params.lat = userCoords.lat;
+        params.lng = userCoords.lng;
+      }
+      const { data } = await api.get('/medicines/search/', { params, signal });
+      setResults(data.results || []);
+    } catch {
+      if (signal?.aborted) return;
+      setResults([]);
+      setSearchError('Could not load pharmacy availability. Check your connection and try again.');
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [query, estate, openOnly, userCoords]);
+
   useEffect(() => {
     if (query.trim().length < 3) {
-      setResults([]);
       return;
     }
-    const timer = setTimeout(() => fetchMedicines(), 300);
-    return () => clearTimeout(timer);
-  }, [query, estate, openOnly, userCoords]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => fetchMedicines(controller.signal), 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, fetchMedicines, retryCount]);
 
   const toggleGpsLocation = () => {
     if (userCoords) {
@@ -62,23 +87,6 @@ export default function MedicineSearchPage() {
       () => setGpsLoading(false),
       { enableHighAccuracy: true, timeout: 8000 }
     );
-  };
-
-  const fetchMedicines = async () => {
-    setLoading(true);
-    try {
-      const params = { q: query.trim(), estate, open_now: openOnly };
-      if (userCoords) {
-        params.lat = userCoords.lat;
-        params.lng = userCoords.lng;
-      }
-      const { data } = await api.get('/medicines/search/', { params });
-      setResults(data.results || []);
-    } catch {
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleRxSelect = async (file) => {
@@ -155,20 +163,6 @@ export default function MedicineSearchPage() {
     }
   };
 
-  const simulateCallback = async (code) => {
-    if (!activeTx) return;
-    await api.post('/payments/mpesa/callback/', {
-      checkout_request_id: activeTx.checkout_request_id,
-      result_code: code,
-    });
-    if (code === 0) {
-      setSelectedItem(null);
-      navigate('/orders');
-    } else {
-      setCheckoutMsg('STK Push timed out. You may retry or submit your Paybill/Till TransID below.');
-    }
-  };
-
   return (
     <div>
       {/* Hero Search */}
@@ -179,14 +173,25 @@ export default function MedicineSearchPage() {
         </p>
         <div className="row g-2 align-items-center">
           <div className="col-md-5">
+            <label className="visually-hidden" htmlFor="medicine-search">Search medicine or generic molecule</label>
             <input
+              id="medicine-search"
               className="form-control form-control-lg"
               placeholder="Search medicine or molecule (e.g. Paracetamol, Amoxicillin, Metformin)..."
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setQuery(value);
+                if (value.trim().length < 3) {
+                  setResults([]);
+                  setSearchError('');
+                  setLoading(false);
+                }
+              }}
             />
           </div>
           <div className="col-md-3">
+            <label className="visually-hidden" htmlFor="estate-filter">Filter by town or estate</label>
             <select className="form-select form-select-lg" value={estate} onChange={(e) => setEstate(e.target.value)}>
               <option value="">All Towns / Estates</option>
               <option value="Roysambu">Roysambu</option>
@@ -253,6 +258,17 @@ export default function MedicineSearchPage() {
         </div>
       ) : loading ? (
         <div className="text-center py-5 text-muted">Searching PPB-verified pharmacies...</div>
+      ) : searchError ? (
+        <div className="alert alert-danger d-flex justify-content-between align-items-center gap-3" role="alert">
+          <span>{searchError}</span>
+          <button className="btn btn-outline-danger btn-sm flex-shrink-0" onClick={() => setRetryCount((count) => count + 1)}>
+            Retry
+          </button>
+        </div>
+      ) : results.length === 0 ? (
+        <div className="text-center py-4 text-muted">
+          No verified open pharmacies matched "{query}".
+        </div>
       ) : (
         <div className="row g-3">
           {results.map((item) => (
@@ -326,9 +342,6 @@ export default function MedicineSearchPage() {
               </div>
             </div>
           ))}
-          {results.length === 0 && (
-            <div className="col-12 text-center py-4 text-muted">No verified open pharmacies matched "{query}".</div>
-          )}
         </div>
       )}
 
@@ -345,7 +358,7 @@ export default function MedicineSearchPage() {
                 <p><strong>Pharmacy:</strong> {trustPharmacy.name}</p>
                 <p><strong>PPB Premises No:</strong> {trustPharmacy.ppb_premises_no}</p>
                 <p><strong>Superintendent:</strong> {trustPharmacy.superintendent_name}</p>
-                <p><strong>Expiry Date:</strong> {trustPharmacy.ppb_expiry_date || '2026-12-31'}</p>
+                <p><strong>Expiry Date:</strong> {trustPharmacy.ppb_expiry_date || 'Not provided'}</p>
                 <p className="text-muted mb-0">Verified against Pharmacy and Poisons Board (Cap 244) records.</p>
               </div>
             </div>
@@ -434,17 +447,14 @@ export default function MedicineSearchPage() {
                     </div>
                   )}
 
-                  {activeTx && (
+                  {activeRes?.status === 'PENDING_PAYMENT' && (
                     <div className="border rounded p-3 bg-light mt-2">
-                      <div className="small fw-bold mb-2">M-Pesa Payment Confirmation</div>
-                      <div className="d-flex gap-2 mb-2">
-                        <button type="button" className="btn btn-success btn-sm" onClick={() => simulateCallback(0)}>
-                          Confirm Payment Received
-                        </button>
-                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => simulateCallback(1037)}>
-                          Cancel / Retry
-                        </button>
-                      </div>
+                      <div className="small fw-bold mb-2">Payment options</div>
+                      {activeTx && (
+                        <p className="small text-muted mb-2">
+                          Complete the prompt on your phone. The reservation status will update after M-Pesa confirms payment.
+                        </p>
+                      )}
                       <div className="border-top pt-2">
                         <div className="small fw-semibold">
                           Or Paybill/Till Manual Entry ({activeRes.shortcode_type}: {activeRes.mpesa_shortcode}, Ref: {activeRes.reference_code})
