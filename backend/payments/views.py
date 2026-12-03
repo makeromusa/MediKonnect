@@ -1,3 +1,4 @@
+import logging
 import random
 import uuid
 from django.conf import settings
@@ -10,6 +11,9 @@ from accounts.permissions import IsPatient, IsVerifiedPharmacy
 from accounts.serializers import normalize_kenyan_phone
 from orders.models import Reservation, release_expired_holds
 from .models import PaymentTransaction
+
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentTransactionSerializer(serializers.ModelSerializer):
@@ -54,9 +58,6 @@ class STKPushView(APIView):
             return Response(PaymentTransactionSerializer(active).data, status=status.HTTP_200_OK)
 
         amount = max(1, int(round(res.total_amount_kes)))
-        checkout_id = f"ws_CO_{uuid.uuid4().hex[:16]}"
-        mode = 'sandbox'
-
         try:
             cl = MpesaClient()
             resp = cl.stk_push(
@@ -67,10 +68,24 @@ class STKPushView(APIView):
                 settings.MPESA_CALLBACK_URL,
             )
             resp_json = resp.json() if hasattr(resp, 'json') else {}
-            if resp_json.get('CheckoutRequestID'):
-                checkout_id = resp_json['CheckoutRequestID']
         except Exception:
-            mode = 'sandbox-simulated'
+            logger.exception('M-Pesa STK Push failed for reservation %s', res.reference_code)
+            return Response(
+                {'detail': 'Could not start M-Pesa payment. Please try again or use Paybill/Till.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        checkout_id = resp_json.get('CheckoutRequestID') if isinstance(resp_json, dict) else None
+        response_code = resp_json.get('ResponseCode') if isinstance(resp_json, dict) else None
+        if not checkout_id or str(response_code) != '0':
+            logger.warning(
+                'M-Pesa STK Push returned no valid checkout for reservation %s',
+                res.reference_code,
+            )
+            return Response(
+                {'detail': 'M-Pesa did not accept the payment request. Please try again or use Paybill/Till.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
 
         tx = PaymentTransaction.objects.create(
             reservation=res,
@@ -79,7 +94,7 @@ class STKPushView(APIView):
             phone_number=phone,
             amount_kes=res.total_amount_kes,
             status='PENDING',
-            result_desc=f'STK Push sent ({mode})',
+            result_desc=str(resp_json.get('CustomerMessage', 'STK Push sent'))[:255],
         )
         return Response(PaymentTransactionSerializer(tx).data, status=status.HTTP_201_CREATED)
 

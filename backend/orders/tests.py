@@ -1,6 +1,9 @@
+from unittest.mock import patch
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework.test import APITestCase
+
 from accounts.models import User
 from pharmacy.models import GenericMolecule, InventoryItem, Medicine, Pharmacy
 
@@ -182,6 +185,45 @@ class MediKonnectComplianceAndOrderTests(APITestCase):
         }, format='json')
         self.assertEqual(disp.status_code, 200)
         self.assertEqual(disp.json()['status'], 'DISPENSED')
+
+    @patch('payments.views.MpesaClient.stk_push', side_effect=RuntimeError('provider unavailable'))
+    def test_stk_push_failure_does_not_create_fake_transaction(self, _stk_push):
+        self.client.force_authenticate(user=self.patient)
+        reservation = self.client.post('/api/reservations/', {
+            'pharmacy_id': self.pharmacy.id,
+            'items': [{'inventory_item_id': self.otc_inv.id, 'quantity': 1}],
+        }, format='json')
+        self.assertEqual(reservation.status_code, 201)
+
+        response = self.client.post('/api/payments/stk-push/', {
+            'reservation_id': reservation.json()['id'],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('Could not start M-Pesa payment', response.json()['detail'])
+        from payments.models import PaymentTransaction
+        self.assertFalse(PaymentTransaction.objects.exists())
+
+    @patch('payments.views.MpesaClient.stk_push')
+    def test_stk_push_rejection_does_not_create_transaction(self, stk_push):
+        self.client.force_authenticate(user=self.patient)
+        reservation = self.client.post('/api/reservations/', {
+            'pharmacy_id': self.pharmacy.id,
+            'items': [{'inventory_item_id': self.otc_inv.id, 'quantity': 1}],
+        }, format='json')
+        self.assertEqual(reservation.status_code, 201)
+        stk_push.return_value.json.return_value = {
+            'ResponseCode': '1',
+            'CheckoutRequestID': 'rejected-checkout',
+        }
+
+        response = self.client.post('/api/payments/stk-push/', {
+            'reservation_id': reservation.json()['id'],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 502)
+        from payments.models import PaymentTransaction
+        self.assertFalse(PaymentTransaction.objects.exists())
 
     def test_pom_rx_gate_and_admin_blocked_from_rx_url(self):
         self.client.force_authenticate(user=self.patient)

@@ -8,6 +8,7 @@ export default function PatientOrdersPage() {
   const [reservations, setReservations] = useState([]);
   const [transMap, setTransMap] = useState({});
   const [feedback, setFeedback] = useState('');
+  const [payingReservationId, setPayingReservationId] = useState(null);
   const [reviewRes, setReviewRes] = useState(null);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -23,19 +24,20 @@ export default function PatientOrdersPage() {
 
   const triggerStk = async (resId) => {
     setFeedback('');
+    setPayingReservationId(resId);
     try {
-      const { data: tx } = await api.post('/payments/stk-push/', {
+      await api.post('/payments/stk-push/', {
         reservation_id: resId,
         phone_number: user.phone_number,
       });
-      await api.post('/payments/mpesa/callback/', {
-        checkout_request_id: tx.checkout_request_id,
-        result_code: 0,
+      setFeedback('M-Pesa prompt sent. Complete it on your phone; the reservation will update after payment is confirmed.');
+      loadReservations().catch(() => {
+        setFeedback('M-Pesa prompt sent, but the reservation status could not be refreshed. Select Refresh to try again.');
       });
-      setFeedback('M-Pesa payment confirmed. Your 4-digit Pickup PIN is ready below.');
-      loadReservations();
     } catch (err) {
       setFeedback(err.response?.data?.detail || 'Could not initiate M-Pesa STK Push.');
+    } finally {
+      setPayingReservationId(null);
     }
   };
 
@@ -124,8 +126,12 @@ export default function PatientOrdersPage() {
                 <span className="fw-bold">Total: KES {r.total_amount_kes}</span>
                 {r.status === 'PENDING_PAYMENT' && (
                   <div className="d-flex flex-wrap gap-2">
-                    <button className="btn btn-success btn-sm" onClick={() => triggerStk(r.id)}>
-                      Pay via M-Pesa STK Push
+                    <button
+                      className="btn btn-success btn-sm"
+                      onClick={() => triggerStk(r.id)}
+                      disabled={payingReservationId === r.id}
+                    >
+                      {payingReservationId === r.id ? 'Requesting...' : 'Pay via M-Pesa STK Push'}
                     </button>
                     <div className="input-group input-group-sm" style={{ width: 250 }}>
                       <input
