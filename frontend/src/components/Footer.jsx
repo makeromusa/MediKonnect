@@ -15,23 +15,21 @@ export default function Footer() {
               <span>MediKonnect Kenya</span>
             </div>
             <p className="mb-0">
-              Regulated community pharmacy discovery, transparent pricing, and reserved counter pickup across Kenya.
+              A demo of pharmacy discovery, sample pricing, and reserved pickup flows across Kenya.
             </p>
           </div>
 
           <div className="col-md-4">
-            <div className="fw-semibold text-dark mb-1">Compliance &amp; Privacy</div>
-            <ul className="list-unstyled mb-0">
-              <li><i className="bi bi-shield-check text-success me-1"></i>PPB Cap 244 &amp; Cap 245 Verified Premises</li>
-              <li><i className="bi bi-lock text-primary me-1"></i>ODPC Data Protection Act 2019 Compliant</li>
-              <li><i className="bi bi-file-medical text-secondary me-1"></i>Encrypted Prescription Review (POM Gate)</li>
-            </ul>
+            <div className="fw-semibold text-dark mb-1">Demo environment</div>
+            <p className="mb-0">
+              Pharmacy locations and stock are fictional samples. Do not rely on this directory for real medicine availability or care.
+            </p>
           </div>
 
           <div className="col-md-4">
             <div className="fw-semibold text-dark mb-1">Payments &amp; Portals</div>
             <p className="mb-1">
-              Zero escrow: M-Pesa Paybill/Till payments settle directly to the dispensing pharmacy. KRA eTIMS receipts are issued at counter pickup.
+              Payments use a sandbox flow for testing only. No real payment or pickup is made.
             </p>
             <div className="d-flex flex-wrap gap-3">
               {user?.role === 'PHARMACY' ? (

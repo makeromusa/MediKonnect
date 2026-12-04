@@ -1,11 +1,13 @@
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, permissions, status, viewsets
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from accounts.permissions import IsPatient, IsVerifiedPharmacy
 from orders.models import Reservation, release_expired_holds
+from .counties import COUNTY_LOCATIONS
 from .models import InventoryItem, Medicine, Review
 from .serializers import (
     MedicineSearchSerializer,
@@ -16,16 +18,29 @@ from .serializers import (
 )
 
 
+class CountyListView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        return Response([county for county, _, _, _ in COUNTY_LOCATIONS])
+
+
+class MedicineSearchPagination(PageNumberPagination):
+    page_size = 100
+
+
 class MedicineCatalogListView(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     queryset = Medicine.objects.select_related('molecule').exclude(schedule_class='CONTROLLED_BLOCKED').order_by('molecule__name')
     serializer_class = MedicineSerializer
+    pagination_class = MedicineSearchPagination
 
 
 class MedicineSearchView(generics.ListAPIView):
     """Strict pull-only search: requires q >= 3 chars, zero recommendations, excludes CONTROLLED_BLOCKED."""
     permission_classes = [permissions.AllowAny]
     serializer_class = MedicineSearchSerializer
+    pagination_class = MedicineSearchPagination
 
     def list(self, request, *args, **kwargs):
         q = request.query_params.get('q', '').strip()

@@ -289,7 +289,7 @@ export default function PharmacyPortalPage() {
               </div>
               <div className="modal-body">
                 <div className="mb-3">
-                  <label className="form-label small fw-semibold">Medicine (PPB Catalog)</label>
+                  <label className="form-label small fw-semibold">Medicine (Demo Catalog)</label>
                   <select
                     className="form-select"
                     required

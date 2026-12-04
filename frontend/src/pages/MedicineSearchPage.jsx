@@ -19,6 +19,8 @@ export default function MedicineSearchPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [estate, setEstate] = useState('');
+  const [counties, setCounties] = useState([]);
+  const [countyLoadError, setCountyLoadError] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [userCoords, setUserCoords] = useState(null);
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -59,6 +61,12 @@ export default function MedicineSearchPage() {
       if (!signal?.aborted) setLoading(false);
     }
   }, [query, estate, openOnly, userCoords]);
+
+  useEffect(() => {
+    api.get('/medicines/counties/')
+      .then(({ data }) => setCounties(data))
+      .catch(() => setCountyLoadError('County filters could not be loaded. You can still search all locations.'));
+  }, []);
 
   useEffect(() => {
     if (query.trim().length < 3) {
@@ -167,9 +175,10 @@ export default function MedicineSearchPage() {
     <div>
       {/* Hero Search */}
       <div className="mk-hero rounded-3 p-4 mb-4 shadow-sm">
-        <h3 className="fw-bold mb-1">Find Verified Community Pharmacy Stock</h3>
+        <h3 className="fw-bold mb-1">Explore Sample Pharmacy Stock Across Kenya</h3>
         <p className="mb-3 opacity-75 small">
-          Search by medicine or generic molecule name (minimum 3 characters). PPB-verified pharmacies only.
+          Demo data only: pharmacy locations and stock are fictional. Medicine categories are illustrative, not a verified catalog or medical advice.
+          Search by medicine or generic molecule name (minimum 3 characters).
         </p>
         <div className="row g-2 align-items-center">
           <div className="col-md-5">
@@ -191,12 +200,10 @@ export default function MedicineSearchPage() {
             />
           </div>
           <div className="col-md-3">
-            <label className="visually-hidden" htmlFor="estate-filter">Filter by town or estate</label>
+            <label className="visually-hidden" htmlFor="estate-filter">Filter by county</label>
             <select className="form-select form-select-lg" value={estate} onChange={(e) => setEstate(e.target.value)}>
-              <option value="">All Towns / Estates</option>
-              <option value="Roysambu">Roysambu</option>
-              <option value="Kasarani">Kasarani</option>
-              <option value="Kiambu">Kiambu</option>
+              <option value="">All Counties</option>
+              {counties.map((county) => <option key={county} value={county}>{county}</option>)}
             </select>
           </div>
           <div className="col-md-2">
@@ -217,6 +224,7 @@ export default function MedicineSearchPage() {
             </div>
           </div>
         </div>
+        {countyLoadError && <div className="small mt-2" role="status">{countyLoadError}</div>}
       </div>
 
       {/* Interactive Map */}
@@ -224,8 +232,8 @@ export default function MedicineSearchPage() {
         <div className="card border-0 shadow-sm mb-4">
           <div className="card-body p-2">
             <MapContainer
-              center={userCoords ? [userCoords.lat, userCoords.lng] : [-1.2185, 36.8892]}
-              zoom={12}
+              center={userCoords ? [userCoords.lat, userCoords.lng] : [-0.5, 37.9]}
+              zoom={userCoords ? 12 : 6}
               scrollWheelZoom={false}
             >
               <TileLayer
@@ -253,11 +261,11 @@ export default function MedicineSearchPage() {
       {query.trim().length < 3 ? (
         <div className="card border-0 shadow-sm p-4 text-center text-muted">
           <i className="bi bi-search fs-2 text-primary mb-2"></i>
-          <div className="fw-semibold">Enter at least 3 characters above to search verified pharmacy stock.</div>
-          <small>MediKonnect displays factual availability and pricing from licensed community pharmacies.</small>
+          <div className="fw-semibold">Enter at least 3 characters above to search sample pharmacy stock.</div>
+          <small>Listings, availability, and prices are fictional demo data.</small>
         </div>
       ) : loading ? (
-        <div className="text-center py-5 text-muted">Searching PPB-verified pharmacies...</div>
+        <div className="text-center py-5 text-muted">Searching demo pharmacy listings...</div>
       ) : searchError ? (
         <div className="alert alert-danger d-flex justify-content-between align-items-center gap-3" role="alert">
           <span>{searchError}</span>
@@ -267,7 +275,7 @@ export default function MedicineSearchPage() {
         </div>
       ) : results.length === 0 ? (
         <div className="text-center py-4 text-muted">
-          No verified open pharmacies matched "{query}".
+          No demo pharmacy listings matched "{query}".
         </div>
       ) : (
         <div className="row g-3">
@@ -290,15 +298,17 @@ export default function MedicineSearchPage() {
                   <div className="bg-light rounded p-2 mb-3 small">
                     <div className="d-flex align-items-center justify-content-between">
                       <span className="fw-semibold text-primary">
-                        <i className="bi bi-patch-check-fill text-success me-1"></i>
+                        <i className="bi bi-info-circle-fill text-warning me-1"></i>
                         {item.pharmacy.name}
                       </span>
                       <button className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => setTrustPharmacy(item.pharmacy)}>
-                        PPB License
+                        Demo details
                       </button>
                     </div>
                     <div className="text-muted">
-                      {item.pharmacy.estate} &middot;{' '}
+                      {counties.includes(item.pharmacy.estate)
+                        ? `${item.pharmacy.estate} County`
+                        : item.pharmacy.estate} &middot;{' '}
                       <span className={item.pharmacy.is_open_now ? 'text-success fw-semibold' : 'text-danger fw-semibold'}>
                         {item.pharmacy.is_open_now ? 'Open Now' : 'Closed'}
                       </span>
@@ -345,21 +355,20 @@ export default function MedicineSearchPage() {
         </div>
       )}
 
-      {/* PPB Trust Modal */}
+      {/* Demo listing details */}
       {trustPharmacy && (
         <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content border-0 shadow">
               <div className="modal-header">
-                <h5 className="modal-title fw-bold">PPB License Verification</h5>
+                <h5 className="modal-title fw-bold">Demo pharmacy listing</h5>
                 <button className="btn-close" onClick={() => setTrustPharmacy(null)}></button>
               </div>
               <div className="modal-body small">
                 <p><strong>Pharmacy:</strong> {trustPharmacy.name}</p>
-                <p><strong>PPB Premises No:</strong> {trustPharmacy.ppb_premises_no}</p>
-                <p><strong>Superintendent:</strong> {trustPharmacy.superintendent_name}</p>
-                <p><strong>Expiry Date:</strong> {trustPharmacy.ppb_expiry_date || 'Not provided'}</p>
-                <p className="text-muted mb-0">Verified against Pharmacy and Poisons Board (Cap 244) records.</p>
+                <p><strong>County:</strong> {trustPharmacy.estate}</p>
+                <p><strong>Location:</strong> {trustPharmacy.address}</p>
+                <p className="text-warning mb-0">Fictional demo data. This is not a real pharmacy or a PPB verification.</p>
               </div>
             </div>
           </div>
@@ -435,7 +444,7 @@ export default function MedicineSearchPage() {
                         </div>
                       )}
                       <div className="small text-muted">
-                        Direct Paybill/Till payment to the pharmacy. KRA eTIMS receipt is issued at counter pickup.
+                        Sandbox payment flow only. No real payment, reservation, or pickup is made.
                       </div>
                     </>
                   )}

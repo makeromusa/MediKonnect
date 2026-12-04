@@ -3,11 +3,12 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from accounts.models import User
+from pharmacy.counties import COUNTY_LOCATIONS
 from pharmacy.models import GenericMolecule, InventoryItem, Medicine, PPBAuditLog, Pharmacy
 
 
 class Command(BaseCommand):
-    help = 'Seed MediKonnect with Kenyan PPB-verified pharmacies (GPS coords), molecules, and medicines.'
+    help = 'Seed original samples plus fictional nationwide pharmacy and medicine demo data.'
 
     def handle(self, *args, **options):
         admin, _ = User.objects.get_or_create(
@@ -104,12 +105,38 @@ class Command(BaseCommand):
                 'is_24h': False,
             },
         ]
+        pharmacies_spec.extend(
+            {
+                'username': f'demo-ph-{index:02d}',
+                'phone': f'DEMO-KE-{index:03d}',
+                'display_name': f'Demo Operator {index:02d}',
+                'name': f'Demo Pharmacy - {county}',
+                'estate': county,
+                'ward': 'Demo location',
+                'address': f'Approximate demo location near {headquarters}',
+                'lat': f'{latitude:.6f}',
+                'lng': f'{longitude:.6f}',
+                'premises': f'DEMO-KE-{index:03d}',
+                'sup_name': 'Demo record',
+                'sup_ppb': f'DEMO-SUP-{index:03d}',
+                'shortcode': 'DEMO',
+                'stype': 'PAYBILL',
+                'verified': True,
+                'is_24h': False,
+                'demo_only': True,
+            }
+            for index, (county, headquarters, latitude, longitude) in enumerate(COUNTY_LOCATIONS, 1)
+        )
 
         pharm_objs = []
         for s in pharmacies_spec:
             u, _ = User.objects.get_or_create(
                 username=s['username'],
-                defaults={'display_name': s['display_name'], 'role': 'PHARMACY', 'phone_number': s['username']},
+                defaults={
+                    'display_name': s['display_name'],
+                    'role': 'PHARMACY',
+                    'phone_number': s.get('phone', s['username']),
+                },
             )
             u.set_password('pharmacy123')
             u.save()
@@ -121,7 +148,7 @@ class Command(BaseCommand):
                     'estate': s['estate'],
                     'ward': s['ward'],
                     'address': s['address'],
-                    'phone_number': s['username'],
+                    'phone_number': s.get('phone', s['username']),
                     'latitude': Decimal(s['lat']),
                     'longitude': Decimal(s['lng']),
                     'ppb_premises_no': s['premises'],
@@ -130,7 +157,7 @@ class Command(BaseCommand):
                     'ppb_expiry_date': date(2026, 12, 31),
                     'indemnity_signed': True,
                     'is_verified': s['verified'],
-                    'verified_at': timezone.now() if s['verified'] else None,
+                    'verified_at': timezone.now() if s['verified'] and not s.get('demo_only') else None,
                     'mpesa_shortcode': s['shortcode'],
                     'shortcode_type': s['stype'],
                     'mpesa_account_name': s['name'],
@@ -139,7 +166,7 @@ class Command(BaseCommand):
                     'is_24_hours': s['is_24h'],
                 },
             )
-            if s['verified'] and not ph.ppb_audit_logs.exists():
+            if s['verified'] and not s.get('demo_only') and not ph.ppb_audit_logs.exists():
                 PPBAuditLog.objects.create(
                     pharmacy=ph,
                     admin=admin,
@@ -161,6 +188,38 @@ class Command(BaseCommand):
             ('Cetirizine', 'Zyrtec', 'Tablet', '10mg (10s)', 'OTC'),
             ('Ibuprofen', 'Brufen', 'Tablet', '400mg (10s)', 'OTC'),
             ('Morphine', 'Morphine Sulfate', 'Solution', '10mg/5ml', 'CONTROLLED_BLOCKED'),
+            ('Aspirin', 'Generic', 'Tablet', '300mg', 'OTC'),
+            ('Loratadine', 'Generic', 'Tablet', '10mg', 'OTC'),
+            ('Chlorpheniramine', 'Generic', 'Tablet', '4mg', 'OTC'),
+            ('Omeprazole', 'Generic', 'Capsule', '20mg', 'POM'),
+            ('Loperamide', 'Generic', 'Capsule', '2mg', 'OTC'),
+            ('Oral Rehydration Salts', 'Generic', 'Sachet', 'Standard', 'OTC'),
+            ('Zinc Sulfate', 'Generic', 'Tablet', '20mg', 'OTC'),
+            ('Guaifenesin', 'Generic', 'Syrup', '100mg/5ml', 'OTC'),
+            ('Clotrimazole', 'Generic', 'Cream', '1%', 'OTC'),
+            ('Miconazole', 'Generic', 'Cream', '2%', 'OTC'),
+            ('Diclofenac', 'Generic', 'Tablet', '50mg', 'POM'),
+            ('Naproxen', 'Generic', 'Tablet', '250mg', 'POM'),
+            ('Losartan', 'Generic', 'Tablet', '50mg', 'POM'),
+            ('Enalapril', 'Generic', 'Tablet', '10mg', 'POM'),
+            ('Hydrochlorothiazide', 'Generic', 'Tablet', '25mg', 'POM'),
+            ('Atorvastatin', 'Generic', 'Tablet', '20mg', 'POM'),
+            ('Simvastatin', 'Generic', 'Tablet', '20mg', 'POM'),
+            ('Gliclazide', 'Generic', 'Tablet', '80mg', 'POM'),
+            ('Glimepiride', 'Generic', 'Tablet', '2mg', 'POM'),
+            ('Levothyroxine', 'Generic', 'Tablet', '50mcg', 'POM'),
+            ('Azithromycin', 'Generic', 'Tablet', '500mg', 'POM'),
+            ('Doxycycline', 'Generic', 'Capsule', '100mg', 'POM'),
+            ('Ciprofloxacin', 'Generic', 'Tablet', '500mg', 'POM'),
+            ('Metronidazole', 'Generic', 'Tablet', '400mg', 'POM'),
+            ('Fluconazole', 'Generic', 'Capsule', '150mg', 'POM'),
+            ('Acyclovir', 'Generic', 'Tablet', '400mg', 'POM'),
+            ('Prednisolone', 'Generic', 'Tablet', '5mg', 'POM'),
+            ('Montelukast', 'Generic', 'Tablet', '10mg', 'POM'),
+            ('Budesonide', 'Generic', 'Inhaler', '200mcg', 'POM'),
+            ('Human Insulin Regular', 'Generic', 'Injection', '100IU/ml', 'POM'),
+            ('Ferrous Sulfate', 'Generic', 'Tablet', '200mg', 'OTC'),
+            ('Folic Acid', 'Generic', 'Tablet', '5mg', 'OTC'),
         ]
         med_objs = {}
         for mol_name, brand, form, strength, sched in meds_spec:
@@ -199,4 +258,21 @@ class Command(BaseCommand):
                 },
             )
 
-        self.stdout.write(self.style.SUCCESS('Seeded MediKonnect Kenyan geo-data successfully.'))
+        for county_index, ph in enumerate(pharm_objs[4:], 1):
+            for medicine_index, medicine in enumerate(med_objs.values(), 1):
+                if medicine.schedule_class == 'CONTROLLED_BLOCKED':
+                    continue
+                InventoryItem.objects.get_or_create(
+                    pharmacy=ph,
+                    medicine=medicine,
+                    defaults={
+                        'price_kes': Decimal(100 + (county_index * 7 + medicine_index * 23) % 800),
+                        'available_quantity': 5 + (county_index + medicine_index) % 30,
+                        'is_available': True,
+                        'last_verified_at': now,
+                    },
+                )
+
+        self.stdout.write(self.style.SUCCESS(
+            f'Seeded {len(COUNTY_LOCATIONS)} demo counties and {len(med_objs)} medicines.'
+        ))
