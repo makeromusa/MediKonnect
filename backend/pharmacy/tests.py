@@ -1,6 +1,28 @@
+from io import StringIO
+
+from django.core.management import call_command
+from django.test import TestCase
 from rest_framework.test import APITestCase
 
+from accounts.models import User
 from pharmacy.counties import COUNTY_LOCATIONS
+
+
+class SeedDataCommandTests(TestCase):
+    def test_reuses_existing_admin_without_resetting_its_password(self):
+        admin = User.objects.create_user(
+            username='existing-admin',
+            phone_number='254700000001',
+            display_name='Existing administrator',
+            role='ADMIN',
+            password='keep-this-password',
+        )
+
+        call_command('seed_data', stdout=StringIO())
+
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password('keep-this-password'))
+        self.assertEqual(User.objects.filter(role='ADMIN').count(), 1)
 
 
 class CountyListTests(APITestCase):
