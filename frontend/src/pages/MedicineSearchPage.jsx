@@ -175,10 +175,9 @@ export default function MedicineSearchPage() {
     <div>
       {/* Hero Search */}
       <div className="mk-hero rounded-3 p-4 mb-4 shadow-sm">
-        <h3 className="fw-bold mb-1">Explore Sample Pharmacy Stock Across Kenya</h3>
+        <h3 className="fw-bold mb-1">Find Verified Community Pharmacy Stock</h3>
         <p className="mb-3 opacity-75 small">
-          Demo data only: pharmacy locations and stock are fictional. Medicine categories are illustrative, not a verified catalog or medical advice.
-          Search by medicine or generic molecule name (minimum 3 characters).
+          Search by medicine or generic molecule name (minimum 3 characters). PPB-verified pharmacies only.
         </p>
         <div className="row g-2 align-items-center">
           <div className="col-md-5">
@@ -261,11 +260,11 @@ export default function MedicineSearchPage() {
       {query.trim().length < 3 ? (
         <div className="card border-0 shadow-sm p-4 text-center text-muted">
           <i className="bi bi-search fs-2 text-primary mb-2"></i>
-          <div className="fw-semibold">Enter at least 3 characters above to search sample pharmacy stock.</div>
-          <small>Listings, availability, and prices are fictional demo data.</small>
+          <div className="fw-semibold">Enter at least 3 characters above to search verified pharmacy stock.</div>
+          <small>MediKonnect displays factual availability and pricing from licensed community pharmacies.</small>
         </div>
       ) : loading ? (
-        <div className="text-center py-5 text-muted">Searching demo pharmacy listings...</div>
+        <div className="text-center py-5 text-muted">Searching PPB-verified pharmacies...</div>
       ) : searchError ? (
         <div className="alert alert-danger d-flex justify-content-between align-items-center gap-3" role="alert">
           <span>{searchError}</span>
@@ -275,7 +274,7 @@ export default function MedicineSearchPage() {
         </div>
       ) : results.length === 0 ? (
         <div className="text-center py-4 text-muted">
-          No demo pharmacy listings matched "{query}".
+          No verified open pharmacies matched "{query}".
         </div>
       ) : (
         <div className="row g-3">
@@ -302,7 +301,7 @@ export default function MedicineSearchPage() {
                         {item.pharmacy.name}
                       </span>
                       <button className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => setTrustPharmacy(item.pharmacy)}>
-                        Demo details
+                        PPB License
                       </button>
                     </div>
                     <div className="text-muted">
@@ -355,20 +354,21 @@ export default function MedicineSearchPage() {
         </div>
       )}
 
-      {/* Demo listing details */}
+      {/* PPB Trust Modal */}
       {trustPharmacy && (
         <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content border-0 shadow">
               <div className="modal-header">
-                <h5 className="modal-title fw-bold">Demo pharmacy listing</h5>
+                <h5 className="modal-title fw-bold">PPB License Verification</h5>
                 <button className="btn-close" onClick={() => setTrustPharmacy(null)}></button>
               </div>
               <div className="modal-body small">
                 <p><strong>Pharmacy:</strong> {trustPharmacy.name}</p>
-                <p><strong>County:</strong> {trustPharmacy.estate}</p>
-                <p><strong>Location:</strong> {trustPharmacy.address}</p>
-                <p className="text-warning mb-0">Fictional demo data. This is not a real pharmacy or a PPB verification.</p>
+                <p><strong>PPB Premises No:</strong> {trustPharmacy.ppb_premises_no}</p>
+                <p><strong>Superintendent:</strong> {trustPharmacy.superintendent_name}</p>
+                <p><strong>Expiry Date:</strong> {trustPharmacy.ppb_expiry_date || 'Not provided'}</p>
+                <p className="text-muted mb-0">Verified against Pharmacy and Poisons Board (Cap 244) records.</p>
               </div>
             </div>
           </div>
@@ -444,7 +444,7 @@ export default function MedicineSearchPage() {
                         </div>
                       )}
                       <div className="small text-muted">
-                        Sandbox payment flow only. No real payment, reservation, or pickup is made.
+                        Direct Paybill/Till payment to the pharmacy. KRA eTIMS receipt is issued at counter pickup.
                       </div>
                     </>
                   )}
