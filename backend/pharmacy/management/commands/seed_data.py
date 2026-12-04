@@ -1,6 +1,6 @@
 from datetime import date, time, timedelta
 from decimal import Decimal
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 from accounts.models import User
 from pharmacy.counties import COUNTY_LOCATIONS
@@ -11,18 +11,27 @@ class Command(BaseCommand):
     help = 'Seed nationwide pharmacy locations, molecules, and medicines.'
 
     def handle(self, *args, **options):
-        admin, _ = User.objects.get_or_create(
-            username='admin',
-            defaults={
-                'display_name': 'Asman Musa (PPB Admin)',
-                'role': 'ADMIN',
-                'phone_number': '254700000001',
-                'is_staff': True,
-                'is_superuser': True,
-            },
-        )
-        admin.set_password('admin123')
-        admin.save()
+        admin = User.objects.filter(role='ADMIN').order_by('pk').first()
+        if admin is None:
+            admin = User.objects.filter(username='admin').first()
+        if admin is None:
+            if User.objects.filter(phone_number='254700000001').exists():
+                raise CommandError(
+                    'The seed admin phone number is already assigned to a non-admin user.'
+                )
+            admin = User.objects.create_user(
+                username='admin',
+                display_name='Asman Musa (PPB Admin)',
+                role='ADMIN',
+                phone_number='254700000001',
+                password='admin123',
+                is_staff=True,
+                is_superuser=True,
+            )
+        elif admin.role != 'ADMIN':
+            raise CommandError(
+                'The existing "admin" account is not an administrator; refusing to change its role.'
+            )
 
         patient, _ = User.objects.get_or_create(
             username='254712345678',
