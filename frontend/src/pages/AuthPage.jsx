@@ -43,7 +43,7 @@ export default function AuthPage() {
                 {mode === 'login' ? 'Patient Sign In' : 'Create Patient Account'}
               </h5>
               <p className="text-muted small mb-0">
-                Search verified pharmacies, reserve medicines, and get your pickup PIN.
+                Explore fictional pharmacy listings and preview the reservation flow.
               </p>
             </div>
 

@@ -29,7 +29,7 @@ function DocumentTitleSync() {
   const { pathname } = useLocation();
   useEffect(() => {
     const titles = {
-      '/': 'MediKonnect Kenya | Find Verified Pharmacy Stock',
+      '/': 'MediKonnect Kenya | Sample Pharmacy Listings',
       '/auth': 'Patient Sign In | MediKonnect Kenya',
       '/orders': 'My Reservations | MediKonnect Kenya',
       '/pharmacy/login': 'Pharmacy Portal Sign In | MediKonnect Kenya',

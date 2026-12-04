@@ -1,6 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from .views import (
+    CountyListView,
     MedicineCatalogListView,
     MedicineSearchView,
     PharmacyInventoryViewSet,
@@ -13,6 +14,7 @@ router.register(r'pharmacy/inventory', PharmacyInventoryViewSet, basename='pharm
 router.register(r'reviews', ReviewViewSet, basename='review')
 
 urlpatterns = [
+    path('medicines/counties/', CountyListView.as_view(), name='medicine-counties'),
     path('medicines/catalog/', MedicineCatalogListView.as_view(), name='medicine-catalog'),
     path('medicines/search/', MedicineSearchView.as_view(), name='medicine-search'),
     path('pharmacy/stats/', PharmacyStatsView.as_view(), name='pharmacy-stats'),
