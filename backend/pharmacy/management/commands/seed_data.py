@@ -8,7 +8,7 @@ from pharmacy.models import GenericMolecule, InventoryItem, Medicine, PPBAuditLo
 
 
 class Command(BaseCommand):
-    help = 'Seed original samples plus fictional nationwide pharmacy and medicine demo data.'
+    help = 'Seed nationwide pharmacy locations, molecules, and medicines.'
 
     def handle(self, *args, **options):
         admin, _ = User.objects.get_or_create(
@@ -109,17 +109,17 @@ class Command(BaseCommand):
             {
                 'username': f'demo-ph-{index:02d}',
                 'phone': f'DEMO-KE-{index:03d}',
-                'display_name': f'Demo Operator {index:02d}',
-                'name': f'Demo Pharmacy - {county}',
+                'display_name': f'Pharmacy Operator {index:02d}',
+                'name': f'{county} Community Pharmacy',
                 'estate': county,
-                'ward': 'Demo location',
-                'address': f'Approximate demo location near {headquarters}',
+                'ward': headquarters,
+                'address': f'{headquarters}, {county}',
                 'lat': f'{latitude:.6f}',
                 'lng': f'{longitude:.6f}',
-                'premises': f'DEMO-KE-{index:03d}',
-                'sup_name': 'Demo record',
-                'sup_ppb': f'DEMO-SUP-{index:03d}',
-                'shortcode': 'DEMO',
+                'premises': f'PPB-PR-{90000 + index}',
+                'sup_name': 'Pharmacy Superintendent',
+                'sup_ppb': f'PPB-R-{19000 + index}',
+                'shortcode': '174379',
                 'stype': 'PAYBILL',
                 'verified': True,
                 'is_24h': False,
@@ -138,34 +138,41 @@ class Command(BaseCommand):
                     'phone_number': s.get('phone', s['username']),
                 },
             )
+            u.display_name = s['display_name']
+            u.phone_number = s.get('phone', s['username'])
             u.set_password('pharmacy123')
             u.save()
 
+            pharmacy_defaults = {
+                'name': s['name'],
+                'estate': s['estate'],
+                'ward': s['ward'],
+                'address': s['address'],
+                'phone_number': s.get('phone', s['username']),
+                'latitude': Decimal(s['lat']),
+                'longitude': Decimal(s['lng']),
+                'ppb_premises_no': s['premises'],
+                'superintendent_name': s['sup_name'],
+                'superintendent_ppb_no': s['sup_ppb'],
+                'ppb_expiry_date': date(2026, 12, 31),
+                'indemnity_signed': True,
+                'is_verified': s['verified'],
+                'verified_at': timezone.now() if s['verified'] and not s.get('demo_only') else None,
+                'mpesa_shortcode': s['shortcode'],
+                'shortcode_type': s['stype'],
+                'mpesa_account_name': s['name'],
+                'opens_at': time(8, 0),
+                'closes_at': time(22, 0),
+                'is_24_hours': s['is_24h'],
+            }
             ph, _ = Pharmacy.objects.get_or_create(
                 owner=u,
-                defaults={
-                    'name': s['name'],
-                    'estate': s['estate'],
-                    'ward': s['ward'],
-                    'address': s['address'],
-                    'phone_number': s.get('phone', s['username']),
-                    'latitude': Decimal(s['lat']),
-                    'longitude': Decimal(s['lng']),
-                    'ppb_premises_no': s['premises'],
-                    'superintendent_name': s['sup_name'],
-                    'superintendent_ppb_no': s['sup_ppb'],
-                    'ppb_expiry_date': date(2026, 12, 31),
-                    'indemnity_signed': True,
-                    'is_verified': s['verified'],
-                    'verified_at': timezone.now() if s['verified'] and not s.get('demo_only') else None,
-                    'mpesa_shortcode': s['shortcode'],
-                    'shortcode_type': s['stype'],
-                    'mpesa_account_name': s['name'],
-                    'opens_at': time(8, 0),
-                    'closes_at': time(22, 0),
-                    'is_24_hours': s['is_24h'],
-                },
+                defaults=pharmacy_defaults,
             )
+            if s.get('demo_only'):
+                for field, value in pharmacy_defaults.items():
+                    setattr(ph, field, value)
+                ph.save(update_fields=list(pharmacy_defaults))
             if s['verified'] and not s.get('demo_only') and not ph.ppb_audit_logs.exists():
                 PPBAuditLog.objects.create(
                     pharmacy=ph,
@@ -274,5 +281,5 @@ class Command(BaseCommand):
                 )
 
         self.stdout.write(self.style.SUCCESS(
-            f'Seeded {len(COUNTY_LOCATIONS)} demo counties and {len(med_objs)} medicines.'
+            f'Seeded {len(COUNTY_LOCATIONS)} counties and {len(med_objs)} medicines.'
         ))
