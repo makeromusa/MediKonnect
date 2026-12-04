@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from pharmacy.counties import COUNTY_LOCATIONS
+from pharmacy.models import InventoryItem
 
 
 class SeedDataCommandTests(TestCase):
@@ -19,10 +20,14 @@ class SeedDataCommandTests(TestCase):
         )
 
         call_command('seed_data', stdout=StringIO())
+        first_inventory_count = InventoryItem.objects.count()
+        call_command('seed_data', stdout=StringIO())
 
         admin.refresh_from_db()
         self.assertTrue(admin.check_password('keep-this-password'))
         self.assertEqual(User.objects.filter(role='ADMIN').count(), 1)
+        self.assertEqual(first_inventory_count, 1845)
+        self.assertEqual(InventoryItem.objects.count(), first_inventory_count)
 
 
 class CountyListTests(APITestCase):

@@ -262,32 +262,52 @@ class Command(BaseCommand):
             (pharm_objs[0], 'Cetirizine', '150.00', 40, now - timedelta(minutes=15)),
             (pharm_objs[1], 'Ibuprofen', '180.00', 22, now - timedelta(hours=2)),
         ]
-        for ph, mol_name, price, qty, verified_at in listings:
-            InventoryItem.objects.get_or_create(
+        inventory_rows = [
+            InventoryItem(
                 pharmacy=ph,
                 medicine=med_objs[mol_name],
-                defaults={
-                    'price_kes': Decimal(price),
-                    'available_quantity': qty,
-                    'is_available': qty > 0,
-                    'last_verified_at': verified_at,
-                },
+                price_kes=Decimal(price),
+                available_quantity=qty,
+                is_available=qty > 0,
+                last_verified_at=verified_at,
             )
+            for ph, mol_name, price, qty, verified_at in listings
+        ]
 
         for county_index, ph in enumerate(pharm_objs[4:], 1):
             for medicine_index, medicine in enumerate(med_objs.values(), 1):
                 if medicine.schedule_class == 'CONTROLLED_BLOCKED':
                     continue
-                InventoryItem.objects.get_or_create(
-                    pharmacy=ph,
-                    medicine=medicine,
-                    defaults={
-                        'price_kes': Decimal(100 + (county_index * 7 + medicine_index * 23) % 800),
-                        'available_quantity': 5 + (county_index + medicine_index) % 30,
-                        'is_available': True,
-                        'last_verified_at': now,
-                    },
+                inventory_rows.append(
+                    InventoryItem(
+                        pharmacy=ph,
+                        medicine=medicine,
+                        price_kes=Decimal(100 + (county_index * 7 + medicine_index * 23) % 800),
+                        available_quantity=5 + (county_index + medicine_index) % 30,
+                        is_available=True,
+                        last_verified_at=now,
+                    )
                 )
+
+        existing_pairs = set(
+            InventoryItem.objects.filter(
+                pharmacy_id__in=[ph.pk for ph in pharm_objs],
+                medicine_id__in=[medicine.pk for medicine in med_objs.values()],
+            ).values_list('pharmacy_id', 'medicine_id')
+        )
+        new_inventory = []
+        for item in inventory_rows:
+            pair = (item.pharmacy_id, item.medicine_id)
+            if pair not in existing_pairs:
+                new_inventory.append(item)
+                existing_pairs.add(pair)
+
+        self.stdout.write(f'Adding {len(new_inventory)} inventory listings...')
+        InventoryItem.objects.bulk_create(
+            new_inventory,
+            batch_size=500,
+            ignore_conflicts=True,
+        )
 
         self.stdout.write(self.style.SUCCESS(
             f'Seeded {len(COUNTY_LOCATIONS)} counties and {len(med_objs)} medicines.'
