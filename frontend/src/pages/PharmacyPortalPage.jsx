@@ -447,7 +447,7 @@ export default function PharmacyPortalPage() {
                     className={`btn ${customMode ? 'btn-primary' : 'btn-outline-primary'}`}
                     onClick={() => { setCustomMode(true); setAddError(''); }}
                   >
-                    Add New SKU
+                    Add New Medicine
                   </button>
                 </div>
 

@@ -1,8 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../api';
 import PasswordField from '../components/PasswordField';
 import { useAuth } from '../context/AuthContext';
+
+const DEFAULT_COUNTIES = [
+  'Mombasa', 'Kwale', 'Kilifi', 'Tana River', 'Lamu', 'Taita-Taveta', 'Garissa', 'Wajir',
+  'Mandera', 'Marsabit', 'Isiolo', 'Meru', 'Tharaka-Nithi', 'Embu', 'Kitui', 'Machakos',
+  'Makueni', 'Nyandarua', 'Nyeri', 'Kirinyaga', "Murang'a", 'Kiambu', 'Turkana',
+  'West Pokot', 'Samburu', 'Trans Nzoia', 'Uasin Gishu', 'Elgeyo-Marakwet', 'Nandi',
+  'Baringo', 'Laikipia', 'Nakuru', 'Narok', 'Kajiado', 'Kericho', 'Bomet', 'Kakamega',
+  'Vihiga', 'Bungoma', 'Busia', 'Siaya', 'Kisumu', 'Homa Bay', 'Migori', 'Kisii',
+  'Nyamira', 'Nairobi',
+];
 
 export default function PharmacyAuthPage() {
   const { login, register, logout, loading } = useAuth();
@@ -10,12 +20,18 @@ export default function PharmacyAuthPage() {
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [counties, setCounties] = useState(DEFAULT_COUNTIES);
+  const [gpsStatus, setGpsStatus] = useState('');
   const [form, setForm] = useState({
     phone_number: '',
     password: '',
     display_name: '',
     pharmacy_name: '',
     estate: '',
+    ward: '',
+    address: '',
+    latitude: '',
+    longitude: '',
     ppb_premises_no: '',
     superintendent_name: '',
     superintendent_ppb_no: '',
@@ -23,6 +39,34 @@ export default function PharmacyAuthPage() {
     shortcode_type: 'PAYBILL',
     indemnity_signed: false,
   });
+
+  useEffect(() => {
+    api.get('/medicines/counties/')
+      .then(({ data }) => {
+        if (Array.isArray(data) && data.length > 0) setCounties(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const captureGps = () => {
+    if (!navigator.geolocation) {
+      setGpsStatus('GPS not supported on this browser; county coordinates will be used.');
+      return;
+    }
+    setGpsStatus('Capturing GPS...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          latitude: pos.coords.latitude.toFixed(6),
+          longitude: pos.coords.longitude.toFixed(6),
+        }));
+        setGpsStatus(`GPS captured (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+      },
+      () => setGpsStatus('GPS permission denied; county coordinates will be used.'),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,9 +85,13 @@ export default function PharmacyAuthPage() {
         return;
       }
 
+      const payload = { ...form, role: 'PHARMACY' };
+      if (!payload.latitude) delete payload.latitude;
+      if (!payload.longitude) delete payload.longitude;
+
       const user = mode === 'login'
         ? await login(form.phone_number, form.password)
-        : await register({ ...form, role: 'PHARMACY' });
+        : await register(payload);
 
       if (user.role !== 'PHARMACY') {
         logout();
@@ -150,13 +198,39 @@ export default function PharmacyAuthPage() {
                     value={form.pharmacy_name}
                     onChange={(e) => setForm({ ...form, pharmacy_name: e.target.value })}
                   />
-                  <input
-                    className="form-control form-control-sm mb-2"
-                    placeholder="Estate / Town (e.g. Roysambu)"
-                    required
-                    value={form.estate}
-                    onChange={(e) => setForm({ ...form, estate: e.target.value })}
-                  />
+                  <div className="row g-2 mb-2">
+                    <div className="col-6">
+                      <select
+                        className="form-select form-select-sm"
+                        required
+                        value={form.estate}
+                        onChange={(e) => setForm({ ...form, estate: e.target.value })}
+                      >
+                        <option value="">Select County...</option>
+                        {counties.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                    <div className="col-6">
+                      <input
+                        className="form-control form-control-sm"
+                        placeholder="Town / Estate (e.g. Roysambu)"
+                        value={form.ward}
+                        onChange={(e) => setForm({ ...form, ward: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="input-group input-group-sm mb-2">
+                    <input
+                      className="form-control"
+                      placeholder="Street / Building Address"
+                      value={form.address}
+                      onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    />
+                    <button type="button" className="btn btn-outline-primary" onClick={captureGps}>
+                      <i className="bi bi-geo-alt me-1"></i>GPS
+                    </button>
+                  </div>
+                  {gpsStatus && <div className="small text-muted mb-2">{gpsStatus}</div>}
                   <input
                     className="form-control form-control-sm mb-2"
                     placeholder="PPB Premises License No."

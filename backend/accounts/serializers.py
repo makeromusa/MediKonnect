@@ -1,8 +1,11 @@
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from pharmacy.counties import COUNTY_LOCATIONS
 from pharmacy.models import Pharmacy
 from .models import User
+
+COUNTY_COORDS = {county.lower(): (lat, lng) for county, _, lat, lng in COUNTY_LOCATIONS}
 
 
 def normalize_kenyan_phone(phone: str) -> str:
@@ -48,7 +51,10 @@ class RegisterSerializer(serializers.Serializer):
     # Pharmacy-only onboarding fields
     pharmacy_name = serializers.CharField(max_length=150, required=False)
     estate = serializers.CharField(max_length=100, required=False)
+    ward = serializers.CharField(max_length=100, required=False, allow_blank=True)
     address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    latitude = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    longitude = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
     ppb_premises_no = serializers.CharField(max_length=50, required=False)
     superintendent_name = serializers.CharField(max_length=150, required=False)
     superintendent_ppb_no = serializers.CharField(max_length=50, required=False)
@@ -86,11 +92,16 @@ class RegisterSerializer(serializers.Serializer):
         user.save()
 
         if role == 'PHARMACY':
+            county_key = validated_data['estate'].strip().lower()
+            default_lat, default_lng = COUNTY_COORDS.get(county_key, (-1.218500, 36.889200))
             Pharmacy.objects.create(
                 owner=user,
                 name=validated_data['pharmacy_name'],
                 estate=validated_data['estate'],
-                address=validated_data.get('address', validated_data['estate']),
+                ward=validated_data.get('ward', ''),
+                address=validated_data.get('address') or validated_data['estate'],
+                latitude=validated_data.get('latitude', default_lat),
+                longitude=validated_data.get('longitude', default_lng),
                 phone_number=phone,
                 ppb_premises_no=validated_data['ppb_premises_no'],
                 superintendent_name=validated_data['superintendent_name'],
