@@ -1,0 +1,177 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static jazzmin admin_stats %}
+{% get_jazzmin_ui_tweaks as jazzmin_ui %}
+
+{% block bodyclass %}{{ block.super }} dashboard{% endblock %}
+
+{% block content_title %} {% trans 'PPB & Platform Operations' %} {% endblock %}
+
+{% block breadcrumbs %}
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% trans 'Home' %}</a></li>
+        <li class="breadcrumb-item">{% trans 'Dashboard' %}</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+    {% get_admin_kpis as kpis %}
+    <div class="col-12 mb-4">
+        <div class="row g-3 mk-admin-kpis">
+            <div class="col-6 col-lg-3">
+                <a href="{% url 'admin:pharmacy_pendingpharmacy_changelist' %}" class="card border-0 shadow-sm text-decoration-none h-100">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small text-uppercase fw-bold">Pending Requests</div>
+                            <div class="fs-3 fw-bold text-danger">{{ kpis.pending_pharmacies }}</div>
+                        </div>
+                        <i class="fas fa-hourglass-half fa-2x text-danger opacity-50"></i>
+                    </div>
+                </a>
+            </div>
+            <div class="col-6 col-lg-3">
+                <a href="{% url 'admin:pharmacy_pharmacy_changelist' %}" class="card border-0 shadow-sm text-decoration-none h-100">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small text-uppercase fw-bold">Verified Pharmacies</div>
+                            <div class="fs-3 fw-bold text-success">{{ kpis.verified_pharmacies }}</div>
+                        </div>
+                        <i class="fas fa-clinic-medical fa-2x text-success opacity-50"></i>
+                    </div>
+                </a>
+            </div>
+            <div class="col-6 col-lg-3">
+                <a href="{% url 'admin:orders_reservation_changelist' %}" class="card border-0 shadow-sm text-decoration-none h-100">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small text-uppercase fw-bold">Active Reservations</div>
+                            <div class="fs-3 fw-bold" style="color:#19376d;">{{ kpis.active_reservations }}</div>
+                        </div>
+                        <i class="fas fa-clipboard-check fa-2x opacity-50" style="color:#19376d;"></i>
+                    </div>
+                </a>
+            </div>
+            <div class="col-6 col-lg-3">
+                <a href="{% url 'admin:accounts_patientuser_changelist' %}" class="card border-0 shadow-sm text-decoration-none h-100">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small text-uppercase fw-bold">Registered Patients</div>
+                            <div class="fs-3 fw-bold text-info">{{ kpis.patients }}</div>
+                        </div>
+                        <i class="fas fa-user-injured fa-2x text-info opacity-50"></i>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    {% get_side_menu using="app_list" as dashboard_list %}
+    {% if dashboard_list %}
+        {% widthratio dashboard_list|length 2 1 as middle %}
+    {% endif %}
+
+    <div class="col-lg-8 col-12">
+        <div class="row">
+            <div class="col-md-6 col-sm-12">
+                {% for app in dashboard_list %}
+                    <div class="card mb-3 shadow-sm border-0">
+                        <div class="card-header bg-white fw-bold">
+                            <h6 class="m-0 fw-bold">{{ app.name }}</h6>
+                        </div>
+                        <div class="card-body p-2">
+                            <table class="table table-sm mb-0">
+                                <tbody>
+                                {% for model in app.models %}
+                                    <tr>
+                                        <td class="align-middle">
+                                            {% if model.url %}<a href="{{ model.url }}">{{ model.name }}</a>{% else %}{{ model.name }}{% endif %}
+                                        </td>
+                                        <td class="text-end">
+                                            <div class="btn-group">
+                                                {% if model.add_url %}
+                                                    <a href="{{ model.add_url }}" class="btn btn-sm {{ jazzmin_ui.button_classes.success }} addlink">{% trans 'Add' %}</a>
+                                                {% endif %}
+                                                {% if model.url %}
+                                                    {% if model.view_only %}
+                                                        <a href="{{ model.url }}" class="btn btn-sm {{ jazzmin_ui.button_classes.info }} viewlink">{% trans 'View' %}</a>
+                                                    {% else %}
+                                                        <a href="{{ model.url }}" class="btn btn-sm {{ jazzmin_ui.button_classes.info }} changelink">{% if model.custom %}{% trans 'Go' %}{% else %}{% trans 'Open' %}{% endif %}</a>
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {% if forloop.counter == middle|add:"0" %}
+                    </div>
+                    <div class="col-md-6 col-sm-12">
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4 col-12">
+        <div id="content-related">
+            <div class="card border-0 shadow-sm" id="recent-actions-module">
+                <div class="card-header bg-white">
+                    <h6 class="m-0 fw-bold">{% trans 'Recent Audit Actions' %}</h6>
+                </div>
+                <div class="card-body">
+                    {% load log %}
+                    {% get_admin_log 6 as admin_log for_user user %}
+                    {% if not admin_log %}
+                        <p class="text-muted small mb-0">{% trans 'No recent actions recorded.' %}</p>
+                    {% else %}
+                        <div class="timeline">
+                            {% for entry in admin_log %}
+                                <div>
+                                    {% if entry.is_change %}
+                                        <i class="fas fa-edit bg-primary text-xs"></i>
+                                    {% elif entry.is_deletion %}
+                                        <i class="fas fa-trash bg-danger text-xs"></i>
+                                    {% elif entry.is_addition %}
+                                        <i class="fas fa-plus-circle bg-success text-xs"></i>
+                                    {% endif %}
+
+                                    <div class="timeline-item">
+                                        <span class="time"><i class="fas fa-clock"></i> {% blocktrans with timesince=entry.action_time|timesince %}{{ timesince }} ago{% endblocktrans %}</span>
+                                        <h3 class="timeline-header no-border">
+                                            {% if entry.is_deletion or not entry.get_admin_url %}
+                                                {{ entry.object_repr }}
+                                            {% else %}
+                                                <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                                            {% endif %}
+                                        </h3>
+                                        {% if not entry.is_deletion %}
+                                            <div class="timeline-body small text-muted">
+                                                {% if entry.is_addition %}
+                                                    Added record
+                                                {% else %}
+                                                    {% action_message_to_list entry as action_message_list %}
+                                                    {% if action_message_list %}
+                                                        <ul class="mb-0 ps-3">
+                                                            {% for action_message in action_message_list %}
+                                                                <li>{{ action_message.msg|style_bold_first_word }}</li>
+                                                            {% endfor %}
+                                                        </ul>
+                                                    {% else %}
+                                                        Record reviewed / saved
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

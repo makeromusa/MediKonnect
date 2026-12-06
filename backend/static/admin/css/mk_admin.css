@@ -23,3 +23,18 @@
   background-color: #132a54;
   border-color: #132a54;
 }
+
+.mk-admin-user-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #19376d;
+}
+
+.mk-admin-kpis .card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mk-admin-kpis .card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0.5rem 1rem rgba(25, 55, 109, 0.1) !important;
+}
