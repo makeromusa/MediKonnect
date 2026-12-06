@@ -14,6 +14,7 @@ export default function PharmacyPortalPage() {
   const [feedback, setFeedback] = useState('');
   const [unverified, setUnverified] = useState(false);
   const [showAddStock, setShowAddStock] = useState(false);
+  const [editItem, setEditItem] = useState(null);
   const [customMode, setCustomMode] = useState(false);
   const [addError, setAddError] = useState('');
   const [catalog, setCatalog] = useState([]);
@@ -29,20 +30,22 @@ export default function PharmacyPortalPage() {
   });
 
   const loadAll = async () => {
+    api.get('/medicines/catalog/')
+      .then((catRes) => setCatalog(catRes.data.results || catRes.data || []))
+      .catch(() => {});
+
     try {
-      const [stRes, invRes, resRes, manRes, catRes] = await Promise.all([
+      const [stRes, invRes, resRes, manRes] = await Promise.all([
         api.get('/pharmacy/stats/'),
         api.get('/pharmacy/inventory/'),
         api.get('/reservations/'),
         api.get('/payments/manual-queue/'),
-        api.get('/medicines/catalog/'),
       ]);
       setUnverified(false);
       setStats(stRes.data);
       setInventory(invRes.data.results || invRes.data);
       setReservations(resRes.data.results || resRes.data);
       setManualQueue(manRes.data || []);
-      setCatalog(catRes.data.results || catRes.data);
     } catch (err) {
       if (err.response?.status === 403) {
         setUnverified(true);
@@ -70,6 +73,36 @@ export default function PharmacyPortalPage() {
   const toggleOos = async (id) => {
     await api.post(`/pharmacy/inventory/${id}/toggle-oos/`);
     loadAll();
+  };
+
+  const updateStockItem = async (e) => {
+    e.preventDefault();
+    if (!editItem) return;
+    setFeedback('');
+    try {
+      await api.patch(`/pharmacy/inventory/${editItem.id}/`, {
+        price_kes: editItem.price_kes,
+        available_quantity: Number(editItem.available_quantity),
+        is_available: Number(editItem.available_quantity) > 0,
+      });
+      setEditItem(null);
+      setFeedback('Inventory item updated.');
+      loadAll();
+    } catch (err) {
+      setFeedback(err.response?.data?.detail || 'Could not update inventory item.');
+    }
+  };
+
+  const deleteStockItem = async (inv) => {
+    if (!window.confirm(`Remove ${inv.medicine_detail.molecule_name} from your inventory?`)) return;
+    setFeedback('');
+    try {
+      await api.delete(`/pharmacy/inventory/${inv.id}/`);
+      setFeedback('Medicine removed from inventory.');
+      loadAll();
+    } catch (err) {
+      setFeedback(err.response?.data?.detail || 'Cannot delete item with active reservations; mark OOS instead.');
+    }
   };
 
   const reviewRx = async (id, decision) => {
@@ -307,7 +340,7 @@ export default function PharmacyPortalPage() {
       <div className="card border-0 shadow-sm">
         <div className="card-header bg-white d-flex justify-content-between align-items-center">
           <span className="fw-bold">Live Inventory &amp; Stock Heartbeat</span>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowAddStock(true)}>
+          <button className="btn btn-primary btn-sm" disabled={unverified} onClick={() => setShowAddStock(true)}>
             <i className="bi bi-plus-lg me-1"></i>Add Medicine
           </button>
         </div>
@@ -324,10 +357,12 @@ export default function PharmacyPortalPage() {
                   <td>{inv.available_quantity}</td>
                   <td>{inv.reserved_quantity}</td>
                   <td>{inv.is_available ? <span className="badge bg-success">Online</span> : <span className="badge bg-danger">OOS</span>}</td>
-                  <td className="d-flex gap-1">
+                  <td className="d-flex flex-wrap gap-1">
                     <button className="btn btn-outline-success btn-sm" onClick={() => confirmAccurate(inv.id)}>Confirm Accurate</button>
+                    <button className="btn btn-outline-primary btn-sm" onClick={() => setEditItem({ ...inv })}>Edit</button>
                     <button className="btn btn-outline-secondary btn-sm" onClick={() => decrementWalkin(inv.id)}>-1 Walk-In</button>
-                    <button className="btn btn-outline-danger btn-sm" onClick={() => toggleOos(inv.id)}>{inv.is_available ? 'Mark OOS' : 'Online'}</button>
+                    <button className="btn btn-outline-warning btn-sm" onClick={() => toggleOos(inv.id)}>{inv.is_available ? 'Mark OOS' : 'Online'}</button>
+                    <button className="btn btn-outline-danger btn-sm" onClick={() => deleteStockItem(inv)}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -335,6 +370,52 @@ export default function PharmacyPortalPage() {
           </table>
         </div>
       </div>
+
+      {editItem && (
+        <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <form className="modal-content border-0 shadow" onSubmit={updateStockItem}>
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  Edit {editItem.medicine_detail.molecule_name} ({editItem.medicine_detail.brand_name})
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setEditItem(null)}></button>
+              </div>
+              <div className="modal-body">
+                <div className="row g-2">
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold">Price (KES)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      className="form-control"
+                      required
+                      value={editItem.price_kes}
+                      onChange={(e) => setEditItem({ ...editItem, price_kes: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold">Available Packs</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="form-control"
+                      required
+                      value={editItem.available_quantity}
+                      onChange={(e) => setEditItem({ ...editItem, available_quantity: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-light" onClick={() => setEditItem(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showAddStock && (
         <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>

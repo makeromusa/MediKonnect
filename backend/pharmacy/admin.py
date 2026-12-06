@@ -1,5 +1,8 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.shortcuts import redirect
+from django.urls import path, reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from .models import GenericMolecule, InventoryItem, Medicine, PPBAuditLog, Pharmacy, Review
 
 
@@ -13,12 +16,66 @@ class PPBAuditLogInline(admin.TabularInline):
 class PharmacyAdmin(admin.ModelAdmin):
     list_display = (
         'name', 'estate', 'ppb_premises_no', 'superintendent_name',
-        'mpesa_shortcode', 'is_verified', 'indemnity_signed', 'ppb_expiry_date',
+        'mpesa_shortcode', 'verification_badge', 'quick_action', 'ppb_expiry_date',
     )
     list_filter = ('is_verified', 'estate', 'shortcode_type', 'is_24_hours')
     search_fields = ('name', 'ppb_premises_no', 'superintendent_ppb_no', 'mpesa_shortcode')
+    ordering = ('is_verified', 'name')
     inlines = [PPBAuditLogInline]
     actions = ['approve_ppb_verification', 'suspend_pharmacy']
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path('<int:pk>/approve/', self.admin_site.admin_view(self.approve_one), name='pharmacy-approve'),
+            path('<int:pk>/suspend/', self.admin_site.admin_view(self.suspend_one), name='pharmacy-suspend'),
+        ]
+        return custom + urls
+
+    def approve_one(self, request, pk):
+        ph = Pharmacy.objects.get(pk=pk)
+        ph.is_verified = True
+        ph.verified_at = timezone.now()
+        ph.save(update_fields=['is_verified', 'verified_at'])
+        PPBAuditLog.objects.create(
+            pharmacy=ph,
+            admin=request.user,
+            ppb_qr_checked=True,
+            paybill_matched=True,
+            gps_matched=True,
+            indemnity_signed=ph.indemnity_signed,
+            action='APPROVED',
+            notes='Approved via 1-click Django Admin PPB Verification',
+        )
+        self.message_user(request, f"{ph.name} approved and published live.", messages.SUCCESS)
+        return redirect(reverse('admin:pharmacy_pharmacy_changelist'))
+
+    def suspend_one(self, request, pk):
+        ph = Pharmacy.objects.get(pk=pk)
+        ph.is_verified = False
+        ph.save(update_fields=['is_verified'])
+        PPBAuditLog.objects.create(
+            pharmacy=ph,
+            admin=request.user,
+            action='SUSPENDED',
+            notes='Suspended via 1-click Django Admin action',
+        )
+        self.message_user(request, f"{ph.name} suspended.", messages.WARNING)
+        return redirect(reverse('admin:pharmacy_pharmacy_changelist'))
+
+    @admin.display(description='PPB Status', ordering='is_verified')
+    def verification_badge(self, obj):
+        if obj.is_verified:
+            return format_html('<span style="color:#198754;font-weight:600;">Verified</span>')
+        return format_html('<span style="color:#dc3545;font-weight:600;">Pending Approval</span>')
+
+    @admin.display(description='Action')
+    def quick_action(self, obj):
+        if obj.is_verified:
+            url = reverse('admin:pharmacy-suspend', args=[obj.pk])
+            return format_html('<a class="button" style="background:#dc3545;color:#fff;padding:3px 8px;border-radius:4px;text-decoration:none;" href="{}">Suspend</a>', url)
+        url = reverse('admin:pharmacy-approve', args=[obj.pk])
+        return format_html('<a class="button" style="background:#198754;color:#fff;padding:3px 8px;border-radius:4px;text-decoration:none;" href="{}">Approve</a>', url)
 
     @admin.action(description='Approve PPB Verification (Mark Live)')
     def approve_ppb_verification(self, request, queryset):

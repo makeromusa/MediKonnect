@@ -14,12 +14,22 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
+const DEFAULT_COUNTIES = [
+  'Mombasa', 'Kwale', 'Kilifi', 'Tana River', 'Lamu', 'Taita-Taveta', 'Garissa', 'Wajir',
+  'Mandera', 'Marsabit', 'Isiolo', 'Meru', 'Tharaka-Nithi', 'Embu', 'Kitui', 'Machakos',
+  'Makueni', 'Nyandarua', 'Nyeri', 'Kirinyaga', "Murang'a", 'Kiambu', 'Turkana',
+  'West Pokot', 'Samburu', 'Trans Nzoia', 'Uasin Gishu', 'Elgeyo-Marakwet', 'Nandi',
+  'Baringo', 'Laikipia', 'Nakuru', 'Narok', 'Kajiado', 'Kericho', 'Bomet', 'Kakamega',
+  'Vihiga', 'Bungoma', 'Busia', 'Siaya', 'Kisumu', 'Homa Bay', 'Migori', 'Kisii',
+  'Nyamira', 'Nairobi',
+];
+
 export default function MedicineSearchPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [estate, setEstate] = useState('');
-  const [counties, setCounties] = useState([]);
+  const [counties, setCounties] = useState(DEFAULT_COUNTIES);
   const [countyLoadError, setCountyLoadError] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [userCoords, setUserCoords] = useState(null);
@@ -64,8 +74,10 @@ export default function MedicineSearchPage() {
 
   useEffect(() => {
     api.get('/medicines/counties/')
-      .then(({ data }) => setCounties(data))
-      .catch(() => setCountyLoadError('County filters could not be loaded. You can still search all locations.'));
+      .then(({ data }) => {
+        if (Array.isArray(data) && data.length > 0) setCounties(data);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {

@@ -65,7 +65,11 @@ class MedicineSearchView(generics.ListAPIView):
             .order_by('price_kes')
         )
         if estate:
-            qs = qs.filter(pharmacy__estate__icontains=estate)
+            qs = qs.filter(
+                Q(pharmacy__estate__icontains=estate)
+                | Q(pharmacy__ward__icontains=estate)
+                | Q(pharmacy__address__icontains=estate)
+            )
         if open_now:
             open_ids = [inv.id for inv in qs if inv.pharmacy.is_open_now()]
             qs = qs.filter(id__in=open_ids)
