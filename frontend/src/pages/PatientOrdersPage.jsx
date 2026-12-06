@@ -98,7 +98,19 @@ export default function PatientOrdersPage() {
                   <span className="badge bg-light text-dark border ms-2">{r.order_type}</span>
                 </div>
                 <div className="d-flex align-items-center gap-2">
-                  {r.status === 'PENDING_PAYMENT' && r.expires_at && (
+                  {r.status === 'PENDING_RX' && (
+                <div className="alert alert-info py-2 small mb-2">
+                  <strong>Awaiting Pharmacist Rx Review</strong> &middot; Your prescription is being verified by the pharmacy before payment unlocks.
+                </div>
+              )}
+
+              {r.status === 'CANCELLED' && r.prescription?.rejection_reason && (
+                <div className="alert alert-danger py-2 small mb-2">
+                  <strong>Prescription Rejected:</strong> {r.prescription.rejection_reason}
+                </div>
+              )}
+
+              {r.status === 'PENDING_PAYMENT' && r.expires_at && (
                     <CountdownTimer expiresAt={r.expires_at} onExpire={loadReservations} />
                   )}
                   <span className={`badge ${statusBadge(r.status)}`}>{r.status.replace('_', ' ')}</span>
@@ -108,6 +120,18 @@ export default function PatientOrdersPage() {
               <div className="small text-muted mb-2">
                 {r.items.map((it) => `${it.medicine_name} x${it.quantity} (KES ${it.subtotal_kes})`).join(', ')}
               </div>
+
+              {r.status === 'PENDING_RX' && (
+                <div className="alert alert-info py-2 small mb-2">
+                  <strong>Awaiting Pharmacist Rx Review</strong> &middot; Your prescription is being verified by the pharmacy before payment unlocks.
+                </div>
+              )}
+
+              {r.status === 'CANCELLED' && r.prescription?.rejection_reason && (
+                <div className="alert alert-danger py-2 small mb-2">
+                  <strong>Prescription Rejected:</strong> {r.prescription.rejection_reason}
+                </div>
+              )}
 
               {r.status === 'PENDING_PAYMENT' && r.expires_at && (
                 <div className="alert alert-warning py-2 small mb-2">
@@ -119,6 +143,12 @@ export default function PatientOrdersPage() {
                 <div className="alert alert-success py-2 small mb-2">
                   <strong>4-Digit Pickup PIN: <span className="fs-5 font-monospace">{r.pickup_pin_display}</span></strong> &middot; Ready for collection at <strong>{r.pharmacy_address}</strong>.
                   {r.order_type !== 'OTC' && ' Bring your original paper prescription.'}
+                </div>
+              )}
+
+              {r.status === 'DISPENSED' && r.prescription?.etims_receipt_no && (
+                <div className="small text-success mb-2">
+                  <i className="bi bi-receipt me-1"></i>KRA eTIMS Receipt: <strong>{r.prescription.etims_receipt_no}</strong>
                 </div>
               )}
 

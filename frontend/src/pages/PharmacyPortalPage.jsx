@@ -106,7 +106,13 @@ export default function PharmacyPortalPage() {
   };
 
   const reviewRx = async (id, decision) => {
-    await api.post(`/reservations/${id}/review-rx/`, { decision });
+    let rejection_reason = '';
+    if (decision === 'REJECTED') {
+      const input = window.prompt('Enter rejection reason for patient:', 'Prescription illegible or expired.');
+      if (input === null) return;
+      rejection_reason = input.trim() || 'Prescription invalid or illegible.';
+    }
+    await api.post(`/reservations/${id}/review-rx/`, { decision, rejection_reason });
     setFeedback(decision === 'APPROVED' ? 'Prescription approved. 12-minute stock lock started.' : 'Prescription rejected.');
     loadAll();
   };
