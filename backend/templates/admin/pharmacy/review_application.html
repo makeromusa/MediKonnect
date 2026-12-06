@@ -1,0 +1,123 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">PPB Verification Review: {{ pharmacy.name }}</h3>
+    <a href="{% url 'admin:pharmacy_pendingpharmacy_changelist' %}" class="btn btn-outline-secondary btn-sm">
+      Back to Pending Requests
+    </a>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-light fw-bold">Submitted Pharmacy &amp; License Details</div>
+        <div class="card-body">
+          <table class="table table-sm mb-0">
+            <tbody>
+              <tr><th>Pharmacy Name</th><td>{{ pharmacy.name }}</td></tr>
+              <tr><th>Owner Account</th><td>{{ pharmacy.owner.display_name|default:pharmacy.owner.username }} ({{ pharmacy.owner.phone_number }})</td></tr>
+              <tr><th>County / Estate</th><td>{{ pharmacy.estate }} {% if pharmacy.ward %}&middot; {{ pharmacy.ward }}{% endif %}</td></tr>
+              <tr><th>Physical Address</th><td>{{ pharmacy.address|default:"Not provided" }}</td></tr>
+              <tr><th>GPS Coordinates</th><td>{{ pharmacy.latitude }}, {{ pharmacy.longitude }}</td></tr>
+              <tr><th>PPB Premises License No.</th><td><code>{{ pharmacy.ppb_premises_no }}</code></td></tr>
+              <tr><th>PPB Expiry Date</th><td>{{ pharmacy.ppb_expiry_date|default:"Not provided" }}</td></tr>
+              <tr><th>Superintendent Pharmacist</th><td>{{ pharmacy.superintendent_name }}</td></tr>
+              <tr><th>Superintendent PPB No.</th><td><code>{{ pharmacy.superintendent_ppb_no }}</code></td></tr>
+              <tr><th>M-Pesa Settlement</th><td>{{ pharmacy.shortcode_type }}: <strong>{{ pharmacy.mpesa_shortcode }}</strong></td></tr>
+              <tr>
+                <th>Cap 244 Indemnity Signed</th>
+                <td>
+                  {% if pharmacy.indemnity_signed %}
+                    <span class="badge bg-success">Yes (Attested)</span>
+                  {% else %}
+                    <span class="badge bg-danger">No</span>
+                  {% endif %}
+                </td>
+              </tr>
+              <tr><th>Submitted At</th><td>{{ pharmacy.created_at }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-light fw-bold">Human-in-the-Loop Verification Checklist</div>
+        <div class="card-body">
+          <p class="text-muted small">
+            Review the submitted PPB credentials, superintendent license, physical location, and M-Pesa shortcode before approving. All four checks must be confirmed to publish this pharmacy live.
+          </p>
+          <form method="post">
+            {% csrf_token %}
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="ppb_qr_checked" id="chk_ppb">
+              <label class="form-check-label" for="chk_ppb">
+                <strong>PPB Premises Register Checked:</strong> Premises license <code>{{ pharmacy.ppb_premises_no }}</code> is active and valid.
+              </label>
+            </div>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="superintendent_checked" id="chk_sup">
+              <label class="form-check-label" for="chk_sup">
+                <strong>Superintendent Verified:</strong> {{ pharmacy.superintendent_name }} (<code>{{ pharmacy.superintendent_ppb_no }}</code>) is in good standing.
+              </label>
+            </div>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="paybill_matched" id="chk_mpesa">
+              <label class="form-check-label" for="chk_mpesa">
+                <strong>M-Pesa Shortcode Matched:</strong> {{ pharmacy.shortcode_type }} <code>{{ pharmacy.mpesa_shortcode }}</code> belongs to this pharmacy.
+              </label>
+            </div>
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" name="gps_matched" id="chk_gps">
+              <label class="form-check-label" for="chk_gps">
+                <strong>Location &amp; GPS Verified:</strong> {{ pharmacy.estate }} ({{ pharmacy.latitude }}, {{ pharmacy.longitude }}) confirmed.
+              </label>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-semibold" for="id_notes">Inspector Notes / Rejection Reason</label>
+              <textarea class="form-control" id="id_notes" name="notes" rows="3" placeholder="Enter verification observations (required if rejecting)..."></textarea>
+            </div>
+
+            <div class="d-flex gap-2">
+              <button type="submit" name="decision" value="APPROVE" class="btn btn-success">
+                Approve &amp; Publish Pharmacy
+              </button>
+              <button type="submit" name="decision" value="REJECT" class="btn btn-outline-danger">
+                Reject Application
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if audit_logs %}
+  <div class="card shadow-sm mt-3">
+    <div class="card-header bg-light fw-bold">Prior PPB Audit History</div>
+    <div class="card-body p-0">
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr><th>Date</th><th>Admin</th><th>Action</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          {% for log in audit_logs %}
+          <tr>
+            <td>{{ log.created_at }}</td>
+            <td>{{ log.admin }}</td>
+            <td>{{ log.get_action_display }}</td>
+            <td>{{ log.notes }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

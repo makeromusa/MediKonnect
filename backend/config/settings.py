@@ -57,7 +57,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -144,8 +144,15 @@ JAZZMIN_SETTINGS = {
     'order_with_respect_to': ['pharmacy', 'orders', 'payments', 'accounts'],
     'custom_css': 'admin/css/mk_admin.css',
     'custom_js': 'admin/js/mk_admin.js',
+    'topmenu_links': [
+        {'name': 'Pending Pharmacy Requests', 'url': 'admin:pharmacy_pendingpharmacy_changelist'},
+        {'name': 'Verified Pharmacies', 'url': 'admin:pharmacy_pharmacy_changelist'},
+    ],
     'icons': {
-        'accounts.User': 'fas fa-users',
+        'accounts.PatientUser': 'fas fa-user-injured',
+        'accounts.PharmacyAccountUser': 'fas fa-user-md',
+        'accounts.PlatformAdminUser': 'fas fa-user-shield',
+        'pharmacy.PendingPharmacy': 'fas fa-hourglass-half',
         'pharmacy.Pharmacy': 'fas fa-clinic-medical',
         'pharmacy.GenericMolecule': 'fas fa-flask',
         'pharmacy.Medicine': 'fas fa-pills',

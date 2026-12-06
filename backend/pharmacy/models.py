@@ -52,8 +52,19 @@ class Pharmacy(models.Model):
             return self.opens_at <= now_t <= self.closes_at
         return now_t >= self.opens_at or now_t <= self.closes_at
 
+    class Meta:
+        verbose_name = 'Verified Pharmacy'
+        verbose_name_plural = 'Verified Pharmacies'
+
     def __str__(self):
         return f"{self.name} ({self.estate})"
+
+
+class PendingPharmacy(Pharmacy):
+    class Meta:
+        proxy = True
+        verbose_name = 'Pharmacy Verification Request'
+        verbose_name_plural = 'Pharmacy Verification Requests'
 
 
 CONTROLLED_MOLECULES = {

@@ -16,3 +16,24 @@ class User(AbstractUser):
     def __str__(self):
         label = self.display_name or self.username
         return f"{label} ({self.role})"
+
+
+class PatientUser(User):
+    class Meta:
+        proxy = True
+        verbose_name = 'Patient'
+        verbose_name_plural = 'Patients'
+
+
+class PharmacyAccountUser(User):
+    class Meta:
+        proxy = True
+        verbose_name = 'Pharmacy Account'
+        verbose_name_plural = 'Pharmacy Accounts'
+
+
+class PlatformAdminUser(User):
+    class Meta:
+        proxy = True
+        verbose_name = 'Platform Admin'
+        verbose_name_plural = 'Platform Admins'
