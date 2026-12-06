@@ -58,6 +58,9 @@ class ReservationItem(models.Model):
     unit_price_kes = models.DecimalField(max_digits=10, decimal_places=2)
     subtotal_kes = models.DecimalField(max_digits=10, decimal_places=2)
 
+    def __str__(self):
+        return f"{self.inventory_item.medicine} x{self.quantity}"
+
 
 class PrescriptionRecord(models.Model):
     FILL_STATUS_CHOICES = (
@@ -75,6 +78,9 @@ class PrescriptionRecord(models.Model):
     etims_receipt_no = models.CharField(max_length=64, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Rx {self.reservation.reference_code} ({self.get_fill_status_display()})"
 
     def save(self, *args, **kwargs):
         if self.rx_image and not self.rx_sha256:

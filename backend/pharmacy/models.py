@@ -56,6 +56,30 @@ class Pharmacy(models.Model):
         return f"{self.name} ({self.estate})"
 
 
+CONTROLLED_MOLECULES = {
+    'morphine', 'codeine', 'tramadol', 'pethidine', 'fentanyl',
+    'oxycodone', 'diazepam', 'alprazolam', 'lorazepam', 'clonazepam', 'methadone',
+}
+
+POM_MOLECULES = {
+    'amoxicillin', 'azithromycin', 'ciprofloxacin', 'metronidazole', 'cefuroxime',
+    'ceftriaxone', 'doxycycline', 'metformin', 'glibenclamide', 'insulin',
+    'losartan', 'amlodipine', 'atenolol', 'enalapril', 'atorvastatin',
+    'omeprazole', 'salbutamol', 'prednisolone', 'artemether', 'lumefantrine',
+    'fluconazole', 'acyclovir',
+}
+
+
+def classify_schedule_class(molecule_name: str, requested_class: str = 'OTC') -> str:
+    """Enforce PPB Cap 244 / 245 schedule rules: controlled narcotics blocked, Rx molecules forced to POM."""
+    key = (molecule_name or '').strip().lower()
+    if any(c in key for c in CONTROLLED_MOLECULES):
+        return 'CONTROLLED_BLOCKED'
+    if any(p in key for p in POM_MOLECULES):
+        return 'POM'
+    return 'POM' if requested_class == 'POM' else 'OTC'
+
+
 class GenericMolecule(models.Model):
     name = models.CharField(max_length=150, unique=True, db_index=True)
 
@@ -120,6 +144,9 @@ class PPBAuditLog(models.Model):
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self):
+        return f"{self.pharmacy.name} - {self.get_action_display()}"
+
 
 class Review(models.Model):
     patient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reviews')
@@ -128,3 +155,6 @@ class Review(models.Model):
     rating = models.PositiveSmallIntegerField()
     comment = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.pharmacy.name} ({self.rating}/5)"

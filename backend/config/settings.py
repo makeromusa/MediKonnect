@@ -139,6 +139,9 @@ JAZZMIN_SETTINGS = {
     'welcome_sign': 'MediKonnect PPB & Compliance Console',
     'copyright': 'Designed by Asman Musa',
     'show_ui_builder': False,
+    'navigation_expanded': True,
+    'related_modal_active': True,
+    'order_with_respect_to': ['pharmacy', 'orders', 'payments', 'accounts'],
     'custom_css': 'admin/css/mk_admin.css',
     'custom_js': 'admin/js/mk_admin.js',
     'icons': {
@@ -148,7 +151,9 @@ JAZZMIN_SETTINGS = {
         'pharmacy.Medicine': 'fas fa-pills',
         'pharmacy.InventoryItem': 'fas fa-boxes',
         'pharmacy.PPBAuditLog': 'fas fa-shield-alt',
+        'pharmacy.Review': 'fas fa-star',
         'orders.Reservation': 'fas fa-clipboard-check',
+        'orders.PrescriptionRecord': 'fas fa-file-medical',
         'payments.PaymentTransaction': 'fas fa-money-check-alt',
     },
 }

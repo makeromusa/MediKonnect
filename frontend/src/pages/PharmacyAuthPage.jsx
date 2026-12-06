@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import api from '../api';
+import PasswordField from '../components/PasswordField';
 import { useAuth } from '../context/AuthContext';
 
 export default function PharmacyAuthPage() {
@@ -7,6 +9,7 @@ export default function PharmacyAuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [form, setForm] = useState({
     phone_number: '',
     password: '',
@@ -24,7 +27,20 @@ export default function PharmacyAuthPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     try {
+      if (mode === 'reset') {
+        const { data } = await api.post('/auth/password-reset/', {
+          phone_number: form.phone_number,
+          ppb_premises_no: form.ppb_premises_no,
+          new_password: form.password,
+        });
+        setSuccess(data.detail || 'Password reset successful. You may now sign in.');
+        setMode('login');
+        setForm({ ...form, password: '' });
+        return;
+      }
+
       const user = mode === 'login'
         ? await login(form.phone_number, form.password)
         : await register({ ...form, role: 'PHARMACY' });
@@ -52,7 +68,11 @@ export default function PharmacyAuthPage() {
                 <i className="bi bi-shield-check me-1"></i>PPB-Licensed Pharmacies
               </span>
               <h5 className="fw-bold mb-1" style={{ color: '#19376d' }}>
-                {mode === 'login' ? 'Pharmacy Portal Sign In' : 'Register Your Pharmacy'}
+                {mode === 'login'
+                  ? 'Pharmacy Portal Sign In'
+                  : mode === 'register'
+                  ? 'Register Your Pharmacy'
+                  : 'Reset Pharmacy Password'}
               </h5>
               <p className="text-muted small mb-0">
                 Manage live inventory, review prescriptions, verify M-Pesa payments, and dispense orders.
@@ -63,20 +83,28 @@ export default function PharmacyAuthPage() {
               <button
                 type="button"
                 className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline-primary'}`}
-                onClick={() => { setMode('login'); setError(''); }}
+                onClick={() => { setMode('login'); setError(''); setSuccess(''); }}
               >
-                Pharmacy Sign In
+                Sign In
               </button>
               <button
                 type="button"
                 className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline-primary'}`}
-                onClick={() => { setMode('register'); setError(''); }}
+                onClick={() => { setMode('register'); setError(''); setSuccess(''); }}
               >
-                Onboard Pharmacy
+                Onboard
+              </button>
+              <button
+                type="button"
+                className={`btn ${mode === 'reset' ? 'btn-primary' : 'btn-outline-primary'}`}
+                onClick={() => { setMode('reset'); setError(''); setSuccess(''); }}
+              >
+                Reset
               </button>
             </div>
 
             {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            {success && <div className="alert alert-success py-2 small">{success}</div>}
 
             <form onSubmit={handleSubmit}>
               <div className="mb-2">
@@ -89,16 +117,26 @@ export default function PharmacyAuthPage() {
                   onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
                 />
               </div>
-              <div className="mb-3">
-                <label className="form-label small fw-semibold">Password</label>
-                <input
-                  type="password"
-                  className="form-control"
-                  required
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                />
-              </div>
+
+              {mode === 'reset' && (
+                <div className="mb-2">
+                  <label className="form-label small fw-semibold">PPB Premises License No. (Verification)</label>
+                  <input
+                    className="form-control"
+                    placeholder="e.g. PPB-PR-88210"
+                    required
+                    value={form.ppb_premises_no}
+                    onChange={(e) => setForm({ ...form, ppb_premises_no: e.target.value })}
+                  />
+                </div>
+              )}
+
+              <PasswordField
+                label={mode === 'reset' ? 'New Password' : 'Password'}
+                value={form.password}
+                onChange={(val) => setForm({ ...form, password: val })}
+                showSuggestions={mode === 'register' || mode === 'reset'}
+              />
 
               {mode === 'register' && (
                 <div className="border rounded p-3 bg-light mb-3">
@@ -178,7 +216,13 @@ export default function PharmacyAuthPage() {
               )}
 
               <button className="btn btn-primary w-100 py-2 fw-semibold" style={{ backgroundColor: '#19376d', borderColor: '#19376d' }} disabled={loading}>
-                {loading ? 'Please wait...' : mode === 'login' ? 'Access Pharmacy Portal' : 'Submit Pharmacy Application'}
+                {loading
+                  ? 'Please wait...'
+                  : mode === 'login'
+                  ? 'Access Pharmacy Portal'
+                  : mode === 'register'
+                  ? 'Submit Pharmacy Application'
+                  : 'Update Password'}
               </button>
             </form>
 

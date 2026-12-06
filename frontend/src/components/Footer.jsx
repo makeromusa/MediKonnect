@@ -47,8 +47,8 @@ export default function Footer() {
                 <i className="bi bi-headset mk-footer__icon mk-footer__icon--green" aria-hidden="true"></i>
                 <span>
                   <span className="mk-footer__contact-label">Support</span>
-                  <a className="mk-footer__contact-link" href="mailto:support@medi-konnect-six.vercel.app">
-                    support@medi-konnect-six.vercel.app
+                  <a className="mk-footer__contact-link" href="mailto:support@medikonnect.co.ke">
+                    support@medikonnect.co.ke
                   </a>
                 </span>
               </li>
@@ -56,8 +56,8 @@ export default function Footer() {
                 <i className="bi bi-shield-lock mk-footer__icon mk-footer__icon--terra" aria-hidden="true"></i>
                 <span>
                   <span className="mk-footer__contact-label">Privacy</span>
-                  <a className="mk-footer__contact-link" href="mailto:privacy@medi-konnect-six.vercel.app">
-                    privacy@medi-konnect-six.vercel.app
+                  <a className="mk-footer__contact-link" href="mailto:privacy@medikonnect.co.ke">
+                    privacy@medikonnect.co.ke
                   </a>
                 </span>
               </li>

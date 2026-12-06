@@ -12,23 +12,44 @@ export default function PharmacyPortalPage() {
   const [etimsMap, setEtimsMap] = useState({});
   const [sightedMap, setSightedMap] = useState({});
   const [feedback, setFeedback] = useState('');
+  const [unverified, setUnverified] = useState(false);
   const [showAddStock, setShowAddStock] = useState(false);
+  const [customMode, setCustomMode] = useState(false);
+  const [addError, setAddError] = useState('');
   const [catalog, setCatalog] = useState([]);
-  const [newStock, setNewStock] = useState({ medicine: '', price_kes: '', available_quantity: 10 });
+  const [newStock, setNewStock] = useState({
+    medicine: '',
+    molecule_name: '',
+    brand_name: '',
+    dosage_form: 'Tablet',
+    strength: '',
+    schedule_class: 'OTC',
+    price_kes: '',
+    available_quantity: 10,
+  });
 
   const loadAll = async () => {
-    const [stRes, invRes, resRes, manRes, catRes] = await Promise.all([
-      api.get('/pharmacy/stats/'),
-      api.get('/pharmacy/inventory/'),
-      api.get('/reservations/'),
-      api.get('/payments/manual-queue/'),
-      api.get('/medicines/catalog/'),
-    ]);
-    setStats(stRes.data);
-    setInventory(invRes.data.results || invRes.data);
-    setReservations(resRes.data.results || resRes.data);
-    setManualQueue(manRes.data || []);
-    setCatalog(catRes.data.results || catRes.data);
+    try {
+      const [stRes, invRes, resRes, manRes, catRes] = await Promise.all([
+        api.get('/pharmacy/stats/'),
+        api.get('/pharmacy/inventory/'),
+        api.get('/reservations/'),
+        api.get('/payments/manual-queue/'),
+        api.get('/medicines/catalog/'),
+      ]);
+      setUnverified(false);
+      setStats(stRes.data);
+      setInventory(invRes.data.results || invRes.data);
+      setReservations(resRes.data.results || resRes.data);
+      setManualQueue(manRes.data || []);
+      setCatalog(catRes.data.results || catRes.data);
+    } catch (err) {
+      if (err.response?.status === 403) {
+        setUnverified(true);
+      } else {
+        setFeedback('Could not load pharmacy operations data. Please refresh.');
+      }
+    }
   };
 
   useEffect(() => {
@@ -81,19 +102,44 @@ export default function PharmacyPortalPage() {
   const addStockItem = async (e) => {
     e.preventDefault();
     setFeedback('');
+    setAddError('');
     try {
-      await api.post('/pharmacy/inventory/', {
-        medicine: Number(newStock.medicine),
-        price_kes: newStock.price_kes,
-        available_quantity: Number(newStock.available_quantity),
-        is_available: true,
-      });
+      const payload = customMode
+        ? {
+            molecule_name: newStock.molecule_name,
+            brand_name: newStock.brand_name,
+            dosage_form: newStock.dosage_form,
+            strength: newStock.strength,
+            schedule_class: newStock.schedule_class,
+            price_kes: newStock.price_kes,
+            available_quantity: Number(newStock.available_quantity),
+            is_available: true,
+          }
+        : {
+            medicine: Number(newStock.medicine),
+            price_kes: newStock.price_kes,
+            available_quantity: Number(newStock.available_quantity),
+            is_available: true,
+          };
+      await api.post('/pharmacy/inventory/', payload);
       setShowAddStock(false);
-      setNewStock({ medicine: '', price_kes: '', available_quantity: 10 });
+      setCustomMode(false);
+      setNewStock({
+        medicine: '',
+        molecule_name: '',
+        brand_name: '',
+        dosage_form: 'Tablet',
+        strength: '',
+        schedule_class: 'OTC',
+        price_kes: '',
+        available_quantity: 10,
+      });
       setFeedback('Medicine added to pharmacy inventory.');
       loadAll();
     } catch (err) {
-      setFeedback(err.response?.data?.detail || 'Could not add medicine (it may already be in your inventory).');
+      const data = err.response?.data;
+      const msg = data?.detail || (typeof data === 'object' ? Object.values(data).flat().join(' ') : null);
+      setAddError(msg || 'Could not add medicine.');
     }
   };
 
@@ -117,6 +163,17 @@ export default function PharmacyPortalPage() {
           <i className="bi bi-arrow-clockwise me-1"></i>Refresh Queue
         </button>
       </div>
+
+      {unverified && (
+        <div className="alert alert-warning border-0 shadow-sm mb-4">
+          <h6 className="fw-bold mb-1">
+            <i className="bi bi-hourglass-split me-2"></i>Pending PPB License Verification
+          </h6>
+          <p className="small mb-0">
+            Your pharmacy account has been registered and is awaiting human-in-the-loop verification by a MediKonnect PPB Administrator. Once your PPB premises license, superintendent pharmacist, and M-Pesa Paybill/Till are approved, your inventory and reservation queue will unlock here.
+          </p>
+        </div>
+      )}
 
       {feedback && (
         <div className="alert alert-info alert-dismissible fade show small py-2" role="alert">
@@ -285,25 +342,107 @@ export default function PharmacyPortalPage() {
             <form className="modal-content border-0 shadow" onSubmit={addStockItem}>
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">Add Medicine to Inventory</h5>
-                <button type="button" className="btn-close" onClick={() => setShowAddStock(false)}></button>
+                <button type="button" className="btn-close" onClick={() => { setShowAddStock(false); setAddError(''); }}></button>
               </div>
               <div className="modal-body">
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold">Medicine (PPB Catalog)</label>
-                  <select
-                    className="form-select"
-                    required
-                    value={newStock.medicine}
-                    onChange={(e) => setNewStock({ ...newStock, medicine: e.target.value })}
+                {addError && <div className="alert alert-danger py-2 small">{addError}</div>}
+
+                <div className="btn-group btn-group-sm w-100 mb-3">
+                  <button
+                    type="button"
+                    className={`btn ${!customMode ? 'btn-primary' : 'btn-outline-primary'}`}
+                    onClick={() => { setCustomMode(false); setAddError(''); }}
                   >
-                    <option value="">Select medicine...</option>
-                    {catalog.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.molecule_name} ({m.brand_name} {m.strength}, {m.schedule_class})
-                      </option>
-                    ))}
-                  </select>
+                    From PPB Catalog
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${customMode ? 'btn-primary' : 'btn-outline-primary'}`}
+                    onClick={() => { setCustomMode(true); setAddError(''); }}
+                  >
+                    Add New SKU
+                  </button>
                 </div>
+
+                {!customMode ? (
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Medicine (PPB Catalog)</label>
+                    <select
+                      className="form-select"
+                      required
+                      value={newStock.medicine}
+                      onChange={(e) => setNewStock({ ...newStock, medicine: e.target.value })}
+                    >
+                      <option value="">Select medicine...</option>
+                      {catalog
+                        .filter((m) => !inventory.some((inv) => inv.medicine === m.id))
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.molecule_name} ({m.brand_name} {m.strength}, {m.schedule_class})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="border rounded p-2 bg-light mb-3">
+                    <div className="row g-2 mb-2">
+                      <div className="col-6">
+                        <label className="form-label small fw-semibold mb-1">Generic Molecule</label>
+                        <input
+                          className="form-control form-control-sm"
+                          placeholder="e.g. Cetirizine"
+                          required
+                          value={newStock.molecule_name}
+                          onChange={(e) => setNewStock({ ...newStock, molecule_name: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6">
+                        <label className="form-label small fw-semibold mb-1">Brand Name</label>
+                        <input
+                          className="form-control form-control-sm"
+                          placeholder="e.g. Zyrtec"
+                          value={newStock.brand_name}
+                          onChange={(e) => setNewStock({ ...newStock, brand_name: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div className="row g-2 mb-2">
+                      <div className="col-4">
+                        <label className="form-label small fw-semibold mb-1">Form</label>
+                        <input
+                          className="form-control form-control-sm"
+                          placeholder="Tablet"
+                          value={newStock.dosage_form}
+                          onChange={(e) => setNewStock({ ...newStock, dosage_form: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-4">
+                        <label className="form-label small fw-semibold mb-1">Strength</label>
+                        <input
+                          className="form-control form-control-sm"
+                          placeholder="10mg"
+                          value={newStock.strength}
+                          onChange={(e) => setNewStock({ ...newStock, strength: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-4">
+                        <label className="form-label small fw-semibold mb-1">PPB Class</label>
+                        <select
+                          className="form-select form-select-sm"
+                          value={newStock.schedule_class}
+                          onChange={(e) => setNewStock({ ...newStock, schedule_class: e.target.value })}
+                        >
+                          <option value="OTC">OTC (Instant Lock)</option>
+                          <option value="POM">POM (Rx Verify)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="form-text small">
+                      Controlled narcotics are blocked. Prescription molecules (e.g. Amoxicillin, Metformin) are automatically enforced as POM requiring pharmacist Rx review.
+                    </div>
+                  </div>
+                )}
+
                 <div className="row g-2">
                   <div className="col-6">
                     <label className="form-label small fw-semibold">Price (KES)</label>
@@ -331,7 +470,7 @@ export default function PharmacyPortalPage() {
                 </div>
               </div>
               <div className="modal-footer">
-                <button type="button" className="btn btn-light" onClick={() => setShowAddStock(false)}>Cancel</button>
+                <button type="button" className="btn btn-light" onClick={() => { setShowAddStock(false); setAddError(''); }}>Cancel</button>
                 <button type="submit" className="btn btn-success">Save to Stock</button>
               </div>
             </form>

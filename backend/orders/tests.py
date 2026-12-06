@@ -242,3 +242,99 @@ class MediKonnectComplianceAndOrderTests(APITestCase):
         self.client.force_authenticate(user=self.admin_user)
         blocked = self.client.get(f'/api/reservations/{res_id}/rx-url/')
         self.assertEqual(blocked.status_code, 403)
+
+    def test_real_pharmacist_onboarding_human_verification_add_medicine_and_business_rules(self):
+        # 1. Register a real pharmacist account (starts unverified)
+        reg = self.client.post('/api/auth/register/', {
+            'phone_number': '0733445566',
+            'password': 'StrongPass@2026',
+            'display_name': 'Dr. Achieng',
+            'role': 'PHARMACY',
+            'pharmacy_name': 'Westlands MedCare',
+            'estate': 'Westlands',
+            'ppb_premises_no': 'PPB-PR-77889',
+            'superintendent_name': 'Dr. Achieng',
+            'superintendent_ppb_no': 'PPB-SUP-7788',
+            'mpesa_shortcode': '600123',
+            'shortcode_type': 'PAYBILL',
+            'indemnity_signed': True,
+        }, format='json')
+        self.assertEqual(reg.status_code, 201)
+        pharm_token = reg.json()['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {pharm_token}')
+
+        # 2. Unverified pharmacist is blocked from adding inventory (PPB Gate)
+        blocked_add = self.client.post('/api/pharmacy/inventory/', {
+            'medicine': self.otc_med.id,
+            'price_kes': '100.00',
+            'available_quantity': 10,
+        }, format='json')
+        self.assertEqual(blocked_add.status_code, 403)
+
+        # 3. Human-in-the-loop Admin verifies the pharmacy
+        from pharmacy.models import PPBAuditLog, Pharmacy
+        new_pharm = Pharmacy.objects.get(ppb_premises_no='PPB-PR-77889')
+        new_pharm.is_verified = True
+        new_pharm.verified_at = timezone.now()
+        new_pharm.save(update_fields=['is_verified', 'verified_at'])
+        PPBAuditLog.objects.create(
+            pharmacy=new_pharm,
+            admin=self.admin_user,
+            ppb_qr_checked=True,
+            paybill_matched=True,
+            gps_matched=True,
+            indemnity_signed=True,
+            action='APPROVED',
+        )
+
+        # 4. Verified pharmacist adds OTC catalog item
+        ok_add = self.client.post('/api/pharmacy/inventory/', {
+            'medicine': self.otc_med.id,
+            'price_kes': '105.00',
+            'available_quantity': 15,
+        }, format='json')
+        self.assertEqual(ok_add.status_code, 201)
+
+        # 5. Business rule: Azithromycin requested as OTC is forced to POM
+        pom_add = self.client.post('/api/pharmacy/inventory/', {
+            'molecule_name': 'Azithromycin',
+            'brand_name': 'Zithromax',
+            'dosage_form': 'Tablet',
+            'strength': '500mg',
+            'schedule_class': 'OTC',
+            'price_kes': '450.00',
+            'available_quantity': 10,
+        }, format='json')
+        self.assertEqual(pom_add.status_code, 201)
+        self.assertEqual(pom_add.json()['medicine_detail']['schedule_class'], 'POM')
+        self.assertTrue(pom_add.json()['medicine_detail']['requires_prescription'])
+
+        # 6. Business rule: Controlled narcotics blocked
+        narcotic_add = self.client.post('/api/pharmacy/inventory/', {
+            'molecule_name': 'Tramadol',
+            'brand_name': 'Tramal',
+            'schedule_class': 'OTC',
+            'price_kes': '500.00',
+            'available_quantity': 5,
+        }, format='json')
+        self.assertEqual(narcotic_add.status_code, 400)
+
+    def test_password_suggestions_and_reset(self):
+        self.client.credentials()
+        sug = self.client.get('/api/auth/password-suggestions/')
+        self.assertEqual(sug.status_code, 200)
+        self.assertEqual(len(sug.json()['suggestions']), 3)
+        new_pw = sug.json()['suggestions'][0]
+
+        reset = self.client.post('/api/auth/password-reset/', {
+            'phone_number': '254712345678',
+            'display_name': 'Kevin M.',
+            'new_password': new_pw,
+        }, format='json')
+        self.assertEqual(reset.status_code, 200)
+
+        login = self.client.post('/api/auth/login/', {
+            'username': '254712345678',
+            'password': new_pw,
+        }, format='json')
+        self.assertEqual(login.status_code, 200)

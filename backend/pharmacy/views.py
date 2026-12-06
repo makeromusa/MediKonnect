@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from accounts.permissions import IsPatient, IsVerifiedPharmacy
 from orders.models import Reservation, release_expired_holds
 from .counties import COUNTY_LOCATIONS
-from .models import InventoryItem, Medicine, Review
+from .models import GenericMolecule, InventoryItem, Medicine, Review, classify_schedule_class
 from .serializers import (
     MedicineSearchSerializer,
     MedicineSerializer,
@@ -95,6 +95,38 @@ class PharmacyInventoryViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(pharmacy=self.request.user.pharmacy, last_verified_at=timezone.now())
+
+    def create(self, request, *args, **kwargs):
+        data = request.data.copy()
+        molecule_name = (data.get('molecule_name') or '').strip()
+        if molecule_name and not data.get('medicine'):
+            schedule_class = classify_schedule_class(molecule_name, data.get('schedule_class', 'OTC'))
+            if schedule_class == 'CONTROLLED_BLOCKED':
+                return Response(
+                    {'detail': 'Controlled narcotics/psychotropics are strictly blocked under PPB Cap 244 & Cap 245.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            molecule, _ = GenericMolecule.objects.get_or_create(name=molecule_name.title())
+            med, _ = Medicine.objects.get_or_create(
+                molecule=molecule,
+                brand_name=(data.get('brand_name') or '').strip(),
+                dosage_form=(data.get('dosage_form') or 'Tablet').strip(),
+                strength=(data.get('strength') or '').strip(),
+                defaults={'schedule_class': schedule_class},
+            )
+            data['medicine'] = med.id
+
+        med_id = data.get('medicine')
+        if med_id and InventoryItem.objects.filter(pharmacy=request.user.pharmacy, medicine_id=med_id).exists():
+            return Response(
+                {'detail': 'This medicine is already in your inventory. Use the table actions to update stock.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = self.get_serializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     def perform_update(self, serializer):
         serializer.save(last_verified_at=timezone.now())

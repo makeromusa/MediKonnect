@@ -52,25 +52,37 @@ class PharmacyAdmin(admin.ModelAdmin):
 
 @admin.register(GenericMolecule)
 class GenericMoleculeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'medicine_count')
     search_fields = ('name',)
+    ordering = ('name',)
+
+    @admin.display(description='Catalog SKUs')
+    def medicine_count(self, obj):
+        return obj.medicines.count()
 
 
 @admin.register(Medicine)
 class MedicineAdmin(admin.ModelAdmin):
-    list_display = ('molecule', 'brand_name', 'strength', 'dosage_form', 'schedule_class')
+    list_display = ('molecule', 'brand_name', 'strength', 'dosage_form', 'schedule_class', 'requires_prescription')
     list_filter = ('schedule_class', 'dosage_form')
     search_fields = ('molecule__name', 'brand_name')
+    ordering = ('molecule__name', 'brand_name')
 
 
 @admin.register(InventoryItem)
 class InventoryItemAdmin(admin.ModelAdmin):
     list_display = ('medicine', 'pharmacy', 'price_kes', 'available_quantity', 'reserved_quantity', 'is_available', 'last_verified_at')
-    list_filter = ('is_available', 'pharmacy__estate')
+    list_filter = ('is_available', 'pharmacy__estate', 'medicine__schedule_class')
+    search_fields = ('medicine__molecule__name', 'medicine__brand_name', 'pharmacy__name')
+    ordering = ('-last_verified_at',)
 
 
 @admin.register(PPBAuditLog)
 class PPBAuditLogAdmin(admin.ModelAdmin):
     list_display = ('pharmacy', 'admin', 'action', 'ppb_qr_checked', 'paybill_matched', 'gps_matched', 'created_at')
+    list_filter = ('action', 'ppb_qr_checked', 'paybill_matched')
+    search_fields = ('pharmacy__name', 'notes')
+    date_hierarchy = 'created_at'
     readonly_fields = ('pharmacy', 'admin', 'ppb_qr_checked', 'paybill_matched', 'gps_matched', 'indemnity_signed', 'action', 'notes', 'created_at')
 
     def has_delete_permission(self, request, obj=None):
@@ -79,4 +91,6 @@ class PPBAuditLogAdmin(admin.ModelAdmin):
 
 @admin.register(Review)
 class ReviewAdmin(admin.ModelAdmin):
-    list_display = ('pharmacy', 'patient', 'rating', 'created_at')
+    list_display = ('pharmacy', 'patient', 'rating', 'comment', 'created_at')
+    list_filter = ('rating',)
+    search_fields = ('pharmacy__name', 'patient__phone_number', 'comment')

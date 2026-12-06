@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import api from '../api';
+import PasswordField from '../components/PasswordField';
 import { useAuth } from '../context/AuthContext';
 
 export default function AuthPage() {
@@ -7,6 +9,7 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [form, setForm] = useState({
     phone_number: '',
     password: '',
@@ -16,7 +19,20 @@ export default function AuthPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     try {
+      if (mode === 'reset') {
+        const { data } = await api.post('/auth/password-reset/', {
+          phone_number: form.phone_number,
+          display_name: form.display_name,
+          new_password: form.password,
+        });
+        setSuccess(data.detail || 'Password updated. You may now sign in.');
+        setMode('login');
+        setForm({ ...form, password: '' });
+        return;
+      }
+
       const user = mode === 'login'
         ? await login(form.phone_number, form.password)
         : await register({ ...form, role: 'PATIENT' });
@@ -40,7 +56,11 @@ export default function AuthPage() {
           <div className="card-body p-4">
             <div className="text-center mb-3">
               <h5 className="fw-bold mb-1" style={{ color: '#19376d' }}>
-                {mode === 'login' ? 'Patient Sign In' : 'Create Patient Account'}
+                {mode === 'login'
+                  ? 'Patient Sign In'
+                  : mode === 'register'
+                  ? 'Create Patient Account'
+                  : 'Reset Patient Password'}
               </h5>
               <p className="text-muted small mb-0">
                 Search verified pharmacies, reserve medicines, and get your pickup PIN.
@@ -51,20 +71,28 @@ export default function AuthPage() {
               <button
                 type="button"
                 className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline-primary'}`}
-                onClick={() => { setMode('login'); setError(''); }}
+                onClick={() => { setMode('login'); setError(''); setSuccess(''); }}
               >
                 Sign In
               </button>
               <button
                 type="button"
                 className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline-primary'}`}
-                onClick={() => { setMode('register'); setError(''); }}
+                onClick={() => { setMode('register'); setError(''); setSuccess(''); }}
               >
                 Register
+              </button>
+              <button
+                type="button"
+                className={`btn ${mode === 'reset' ? 'btn-primary' : 'btn-outline-primary'}`}
+                onClick={() => { setMode('reset'); setError(''); setSuccess(''); }}
+              >
+                Reset
               </button>
             </div>
 
             {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            {success && <div className="alert alert-success py-2 small">{success}</div>}
 
             <form onSubmit={handleSubmit}>
               <div className="mb-3">
@@ -78,34 +106,41 @@ export default function AuthPage() {
                 />
               </div>
 
-              <div className="mb-3">
-                <label className="form-label small fw-semibold">Password</label>
-                <input
-                  type="password"
-                  className="form-control"
-                  required
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                />
-              </div>
-
-              {mode === 'register' && (
+              {(mode === 'register' || mode === 'reset') && (
                 <div className="mb-3">
-                  <label className="form-label small fw-semibold">Display Name or Initials</label>
+                  <label className="form-label small fw-semibold">
+                    {mode === 'reset' ? 'Registered Display Name (Verification)' : 'Display Name or Initials'}
+                  </label>
                   <input
                     className="form-control"
                     placeholder="e.g. Wanjiku M."
+                    required
                     value={form.display_name}
                     onChange={(e) => setForm({ ...form, display_name: e.target.value })}
                   />
-                  <div className="form-text small">
-                    Only your phone number and display name are collected (ODPC Data Protection Act 2019).
-                  </div>
+                  {mode === 'register' && (
+                    <div className="form-text small">
+                      Only your phone number and display name are collected (ODPC Data Protection Act 2019).
+                    </div>
+                  )}
                 </div>
               )}
 
+              <PasswordField
+                label={mode === 'reset' ? 'New Password' : 'Password'}
+                value={form.password}
+                onChange={(val) => setForm({ ...form, password: val })}
+                showSuggestions={mode === 'register' || mode === 'reset'}
+              />
+
               <button className="btn btn-success w-100 py-2 fw-semibold" disabled={loading}>
-                {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+                {loading
+                  ? 'Please wait...'
+                  : mode === 'login'
+                  ? 'Sign In'
+                  : mode === 'register'
+                  ? 'Create Account'
+                  : 'Update Password'}
               </button>
             </form>
 

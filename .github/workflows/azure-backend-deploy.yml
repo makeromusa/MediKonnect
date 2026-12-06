@@ -37,7 +37,7 @@ jobs:
         run: |
           source antenv/bin/activate
           python manage.py check
-          python manage.py test orders
+          python manage.py test
 
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3
