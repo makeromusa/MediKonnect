@@ -38,3 +38,16 @@
   transform: translateY(-2px);
   box-shadow: 0 0.5rem 1rem rgba(25, 55, 109, 0.1) !important;
 }
+
+.actions .select2-container {
+  display: none !important;
+}
+
+.actions select[name="action"] {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+}

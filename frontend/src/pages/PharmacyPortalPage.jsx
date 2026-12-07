@@ -196,14 +196,13 @@ export default function PharmacyPortalPage() {
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <h4 className="fw-bold mb-1" style={{ color: '#19376d' }}>
-            {stats?.pharmacy_name || user?.pharmacy_name || 'Pharmacy Operations Portal'}
+            {stats?.pharmacy_name || user?.pharmacy_name || 'Pharmacy Portal'}
           </h4>
-          <div className="d-flex flex-wrap align-items-center gap-2 small text-muted">
-            <span className="badge bg-primary-subtle text-primary">Pharmacy Operations Portal</span>
-            {user?.pharmacy_ppb_no && <span>PPB: <strong>{user.pharmacy_ppb_no}</strong></span>}
-            {user?.pharmacy_estate && <span>&middot; {user.pharmacy_estate}</span>}
-            {user?.display_name && <span>&middot; Superintendent: <strong>{user.display_name}</strong></span>}
-          </div>
+          {user?.display_name && (
+            <div className="small text-muted">
+              Superintendent: <strong>{user.display_name}</strong>
+            </div>
+          )}
         </div>
         <button className="btn btn-outline-secondary btn-sm" onClick={loadAll}>
           <i className="bi bi-arrow-clockwise me-1"></i>Refresh Queue
