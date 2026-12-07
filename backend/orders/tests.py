@@ -327,14 +327,20 @@ class MediKonnectComplianceAndOrderTests(APITestCase):
         new_pw = sug.json()['suggestions'][0]
 
         reset = self.client.post('/api/auth/password-reset/', {
-            'phone_number': '254712345678',
+            'phone_number': '0712345678',
             'display_name': 'Kevin M.',
             'new_password': new_pw,
         }, format='json')
         self.assertEqual(reset.status_code, 200)
 
-        login = self.client.post('/api/auth/login/', {
+        login_07 = self.client.post('/api/auth/login/', {
+            'username': '0712345678',
+            'password': new_pw,
+        }, format='json')
+        self.assertEqual(login_07.status_code, 200)
+
+        login_254 = self.client.post('/api/auth/login/', {
             'username': '254712345678',
             'password': new_pw,
         }, format='json')
-        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login_254.status_code, 200)

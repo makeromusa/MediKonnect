@@ -127,7 +127,17 @@ class PharmacyAdmin(admin.ModelAdmin):
     search_fields = ('name', 'ppb_premises_no', 'superintendent_ppb_no', 'mpesa_shortcode')
     ordering = ('name',)
     readonly_fields = ('is_verified', 'verified_at', 'created_at')
+    actions = ['edit_selected_pharmacy']
     inlines = [PPBAuditLogInline]
+
+    @admin.action(description='Edit selected pharmacy')
+    def edit_selected_pharmacy(self, request, queryset):
+        ph = queryset.first()
+        if not ph:
+            return
+        if queryset.count() > 1:
+            self.message_user(request, 'Opening the first selected pharmacy for editing.', messages.INFO)
+        return redirect(reverse('admin:pharmacy_pharmacy_change', args=[ph.pk]))
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(is_verified=True)

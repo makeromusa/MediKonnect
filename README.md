@@ -20,15 +20,17 @@ MediKonnect connects patients in Kenya with Pharmacy and Poisons Board (PPB) ver
 
 ## System Architecture (Three Distinct Portals)
 
-1. **Patient Storefront & Orders (`/`, `/auth`, `/orders`)** — React 19 + Vite + Bootstrap 5 + Leaflet/OpenStreetMap
-   - Pull-only medicine/molecule search across Kenyan counties with optional browser GPS (`Near Me`) Haversine distance sorting.
-   - Single-pharmacy checkout (max 5 packs/item), operating-hours gate, client-side Rx image compression, live `12:00` countdown timer, M-Pesa STK Push + manual `TransID` fallback, and 4-digit Pickup PIN.
+1. **Patient Storefront & Orders (`/`, `/auth`, `/orders`)** — React 19 + Vite + Bootstrap 5 + OpenMap
+   - Pull-only medicine/molecule search across all 47 Kenyan counties with automatic browser GPS (`Near Me`) Haversine distance sorting (`km away`) when location permission is granted.
+   - Single-pharmacy checkout (max 5 packs/item), operating-hours gate, client-side Rx image compression, live `12:00` countdown timer, M-Pesa STK Push + manual `TransID` fallback, 4-digit Pickup PIN, and unified `07XX`/`2547XX` login & password reset with strength suggestions.
 2. **Pharmacy Operations Portal (`/pharmacy/login`, `/pharmacy`)** — React 19 + Vite
-   - Isolated login & PPB onboarding route; unverified accounts see a pending-verification gate.
-   - 1-tap stock accuracy heartbeat, `-1 Walk-In` counter decrement, Out-of-Stock toggle, in-portal **Add Medicine** (catalog + new SKU with automatic PPB `OTC`/`POM`/`CONTROLLED_BLOCKED` enforcement), Rx review queue, manual `TransID` verification queue, and PIN + KRA eTIMS counter dispense.
+   - Isolated login & PPB onboarding route with 47-county selection and GPS capture; unverified accounts see a pending-verification gate.
+   - Displays superintendent pharmacist name in the account bar and pharmacy PPB details in the portal header.
+   - 1-tap stock accuracy heartbeat, `-1 Walk-In` counter decrement, Out-of-Stock toggle, in-portal **Add Medicine**, **Edit** & **Delete** inventory, Rx review queue with rejection reasons, manual `TransID` verification queue, and PIN + KRA eTIMS counter dispense.
 3. **PPB & Platform Governance Console (`/admin/`)** — Django Admin (`django-jazzmin`)
-   - Served directly by Django on the backend host.
-   - Human-in-the-loop pharmacy verification/suspension (`PPBAuditLog`), catalog & molecule governance, immutable `PaymentTransaction` audit log, and metadata-only `PrescriptionRecord` oversight.
+   - Executive KPI cards (Pending Requests, Verified Pharmacies, Active Reservations, Registered Patients) and clean audit timeline.
+   - Role-separated **Patients**, **Pharmacy Accounts**, and **Platform Admins** with bulk **Edit** & **Delete** actions.
+   - Dedicated **Pharmacy Verification Requests** queue requiring a 4-check Human-in-the-Loop PPB review before publishing live (`PPBAuditLog`), plus immutable `PaymentTransaction` audit logs and metadata-only `PrescriptionRecord` oversight.
 
 ---
 

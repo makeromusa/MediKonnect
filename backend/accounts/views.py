@@ -62,7 +62,13 @@ class PasswordResetView(APIView):
             )
 
         phone = normalize_kenyan_phone(raw_phone)
-        user = User.objects.filter(phone_number=phone).first() or User.objects.filter(username=phone).first()
+        phone_07 = '0' + phone[3:] if phone.startswith('254') else phone
+        user = (
+            User.objects.filter(phone_number=phone).first()
+            or User.objects.filter(username=phone).first()
+            or User.objects.filter(phone_number=phone_07).first()
+            or User.objects.filter(username=phone_07).first()
+        )
         if not user:
             return Response({'detail': 'No account found for that phone number.'}, status=status.HTTP_404_NOT_FOUND)
 

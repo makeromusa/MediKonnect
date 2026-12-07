@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import api from '../api';
 import StatCard from '../components/StatCard';
 import CountdownTimer from '../components/CountdownTimer';
+import { useAuth } from '../context/AuthContext';
 
 export default function PharmacyPortalPage() {
+  const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [inventory, setInventory] = useState([]);
   const [reservations, setReservations] = useState([]);
@@ -193,10 +195,15 @@ export default function PharmacyPortalPage() {
     <div>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-          <h4 className="fw-bold mb-0" style={{ color: '#19376d' }}>Pharmacy Operations Portal</h4>
-          {stats?.pharmacy_name && (
-            <div className="small text-muted">{stats.pharmacy_name}</div>
-          )}
+          <h4 className="fw-bold mb-1" style={{ color: '#19376d' }}>
+            {stats?.pharmacy_name || user?.pharmacy_name || 'Pharmacy Operations Portal'}
+          </h4>
+          <div className="d-flex flex-wrap align-items-center gap-2 small text-muted">
+            <span className="badge bg-primary-subtle text-primary">Pharmacy Operations Portal</span>
+            {user?.pharmacy_ppb_no && <span>PPB: <strong>{user.pharmacy_ppb_no}</strong></span>}
+            {user?.pharmacy_estate && <span>&middot; {user.pharmacy_estate}</span>}
+            {user?.display_name && <span>&middot; Superintendent: <strong>{user.display_name}</strong></span>}
+          </div>
         </div>
         <button className="btn btn-outline-secondary btn-sm" onClick={loadAll}>
           <i className="bi bi-arrow-clockwise me-1"></i>Refresh Queue

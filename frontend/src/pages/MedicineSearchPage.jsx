@@ -78,6 +78,21 @@ export default function MedicineSearchPage() {
         if (Array.isArray(data) && data.length > 0) setCounties(data);
       })
       .catch(() => {});
+
+    if (navigator.permissions && navigator.geolocation) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((res) => {
+          if (res.state === 'granted') {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+              () => {},
+              { enableHighAccuracy: true, timeout: 8000 }
+            );
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -236,6 +251,12 @@ export default function MedicineSearchPage() {
           </div>
         </div>
         {countyLoadError && <div className="small mt-2" role="status">{countyLoadError}</div>}
+        {!userCoords && (
+          <div className="small mt-2 opacity-75">
+            <i className="bi bi-geo-alt me-1"></i>
+            Allow location access via <strong>Near Me</strong> to sort pharmacies by distance (km away).
+          </div>
+        )}
       </div>
 
       {/* Interactive Map */}
@@ -246,9 +267,9 @@ export default function MedicineSearchPage() {
               center={userCoords ? [userCoords.lat, userCoords.lng] : [-0.5, 37.9]}
               zoom={userCoords ? 12 : 6}
               scrollWheelZoom={false}
+              attributionControl={false}
             >
               <TileLayer
-                attribution="&copy; OpenStreetMap contributors"
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
               {results.map((item) => (

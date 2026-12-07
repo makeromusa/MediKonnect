@@ -18,16 +18,25 @@ def normalize_kenyan_phone(phone: str) -> str:
 
 
 class UserSerializer(serializers.ModelSerializer):
+    display_name = serializers.SerializerMethodField()
     is_verified = serializers.SerializerMethodField()
     pharmacy_id = serializers.SerializerMethodField()
     pharmacy_name = serializers.SerializerMethodField()
+    pharmacy_ppb_no = serializers.SerializerMethodField()
+    pharmacy_estate = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             'id', 'username', 'display_name', 'role', 'phone_number',
-            'is_verified', 'pharmacy_id', 'pharmacy_name',
+            'is_verified', 'pharmacy_id', 'pharmacy_name', 'pharmacy_ppb_no', 'pharmacy_estate',
         ]
+
+    def get_display_name(self, obj):
+        if obj.role == 'PHARMACY' and hasattr(obj, 'pharmacy'):
+            if not obj.display_name or obj.display_name == obj.phone_number:
+                return obj.pharmacy.superintendent_name or obj.pharmacy.name
+        return obj.display_name or obj.username
 
     def get_is_verified(self, obj):
         if obj.role == 'PHARMACY' and hasattr(obj, 'pharmacy'):
@@ -39,6 +48,12 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_pharmacy_name(self, obj):
         return obj.pharmacy.name if hasattr(obj, 'pharmacy') else None
+
+    def get_pharmacy_ppb_no(self, obj):
+        return obj.pharmacy.ppb_premises_no if hasattr(obj, 'pharmacy') else None
+
+    def get_pharmacy_estate(self, obj):
+        return obj.pharmacy.estate if hasattr(obj, 'pharmacy') else None
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -82,10 +97,15 @@ class RegisterSerializer(serializers.Serializer):
     def create(self, validated_data):
         role = validated_data['role']
         phone = validated_data['phone_number']
+        default_name = (
+            validated_data.get('superintendent_name') or validated_data.get('pharmacy_name')
+            if role == 'PHARMACY'
+            else phone
+        )
         user = User(
             username=phone,
             phone_number=phone,
-            display_name=validated_data.get('display_name', '') or phone,
+            display_name=validated_data.get('display_name') or default_name,
             role=role,
         )
         user.set_password(validated_data['password'])
@@ -117,6 +137,19 @@ class RegisterSerializer(serializers.Serializer):
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        raw_username = (attrs.get('username') or '').strip()
+        digits = ''.join(ch for ch in raw_username if ch.isdigit())
+        if (digits.startswith('0') and len(digits) == 10) or (digits.startswith('254') and len(digits) == 12):
+            phone_254 = '254' + digits[1:] if digits.startswith('0') else digits
+            phone_07 = '0' + phone_254[3:]
+            user = (
+                User.objects.filter(username=phone_254).first()
+                or User.objects.filter(phone_number=phone_254).first()
+                or User.objects.filter(username=phone_07).first()
+                or User.objects.filter(phone_number=phone_07).first()
+            )
+            if user:
+                attrs['username'] = user.username
         data = super().validate(attrs)
         data['user'] = UserSerializer(self.user).data
         return data
