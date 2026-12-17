@@ -9,8 +9,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from accounts.permissions import IsPatient, IsVerifiedPharmacy
 from accounts.serializers import normalize_kenyan_phone
-from orders.models import Reservation, release_expired_holds
+from orders.models import Reservation, release_expired_holds, release_reservation_stock
 from .models import PaymentTransaction
+
+CALLBACK_STATUS_MAP = {
+    1032: 'CANCELLED',
+    1037: 'TIMEOUT',
+}
 
 
 logger = logging.getLogger(__name__)
@@ -131,14 +136,8 @@ class MpesaCallbackView(APIView):
             tx.mpesa_receipt_number = receipt or f"MK{uuid.uuid4().hex[:8].upper()}"
             tx.save()
             confirm_reservation_payment(tx.reservation_id)
-        elif tx.result_code == 1032:
-            tx.status = 'CANCELLED'
-            tx.save()
-        elif tx.result_code == 1037:
-            tx.status = 'TIMEOUT'
-            tx.save()
         else:
-            tx.status = 'FAILED'
+            tx.status = CALLBACK_STATUS_MAP.get(tx.result_code, 'FAILED')
             tx.save()
 
         return Response({'status': tx.status, 'reservation_id': tx.reservation_id})
@@ -195,11 +194,13 @@ class VerifyManualTransIDView(APIView):
             tx.save()
             confirm_reservation_payment(tx.reservation_id)
         else:
-            tx.status = 'FAILED'
-            tx.result_desc = 'TransID not found on Paybill/Till statement'
-            tx.save()
-            tx.reservation.status = 'CANCELLED'
-            tx.reservation.save(update_fields=['status', 'updated_at'])
+            with transaction.atomic():
+                tx.status = 'FAILED'
+                tx.result_desc = 'TransID not found on Paybill/Till statement'
+                tx.save()
+                release_reservation_stock(tx.reservation)
+                tx.reservation.status = 'CANCELLED'
+                tx.reservation.save(update_fields=['status', 'updated_at'])
 
         return Response(PaymentTransactionSerializer(tx).data)
 

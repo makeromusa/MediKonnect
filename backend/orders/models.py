@@ -91,6 +91,16 @@ class PrescriptionRecord(models.Model):
         super().save(*args, **kwargs)
 
 
+def release_reservation_stock(reservation):
+    """Return all reserved quantities for a reservation back to available stock."""
+    for item in reservation.items.select_related('inventory_item').all():
+        inv = InventoryItem.objects.select_for_update().get(pk=item.inventory_item_id)
+        release_qty = min(inv.reserved_quantity, item.quantity)
+        inv.reserved_quantity -= release_qty
+        inv.available_quantity += release_qty
+        inv.save(update_fields=['reserved_quantity', 'available_quantity', 'updated_at'])
+
+
 def release_expired_holds():
     """Self-healing sweep: returns expired PENDING_PAYMENT holds back to available_quantity."""
     now = timezone.now()
@@ -102,12 +112,7 @@ def release_expired_holds():
         for res in expired_qs.select_for_update():
             if res.status != 'PENDING_PAYMENT':
                 continue
-            for item in res.items.select_related('inventory_item').all():
-                inv = InventoryItem.objects.select_for_update().get(pk=item.inventory_item_id)
-                release_qty = min(inv.reserved_quantity, item.quantity)
-                inv.reserved_quantity -= release_qty
-                inv.available_quantity += release_qty
-                inv.save(update_fields=['reserved_quantity', 'available_quantity', 'updated_at'])
+            release_reservation_stock(res)
             res.status = 'EXPIRED'
             res.save(update_fields=['status', 'updated_at'])
             count += 1

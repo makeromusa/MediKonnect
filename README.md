@@ -1,58 +1,116 @@
 # MediKonnect Kenya
 
-**Regulated Community Pharmacy Discovery, Price Transparency & Reserved Pickup Platform**
+**Regulated Community Pharmacy Discovery, Price Transparency & Reserved Counter-Pickup Platform**
 
-MediKonnect connects patients in Kenya with Pharmacy and Poisons Board (PPB) verified community pharmacies for transparent medicine pricing, atomic 12-minute stock holds, direct M-Pesa settlement, and counter pickup with a 4-digit Pickup PIN.
+MediKonnect connects patients across all 47 Kenyan counties with Pharmacy and Poisons Board (PPB) verified community pharmacies for transparent medicine pricing, atomic 12-minute stock holds, direct M-Pesa settlement, and verified counter pickup using a 4-digit Pickup PIN.
+
+* **Live Patient & Pharmacy Web App (Vercel):** https://medi-konnect-six.vercel.app/
+* **Live Backend API & Swagger Docs (Azure):** https://medikonnect-api-gvgebfa0dgc2fkf7.uaenorth-01.azurewebsites.net/api/docs/
+* **PPB & Platform Admin Console (Azure):** https://medikonnect-api-gvgebfa0dgc2fkf7.uaenorth-01.azurewebsites.net/admin/
 
 ---
 
-## Regulatory & Compliance Architecture
+## Problem & Regulatory Design
 
-| Domain | Regulation | Enforcement in MediKonnect |
+Patients in Kenya frequently travel between multiple chemists without knowing real-time stock availability, unit pricing, or whether a premises holds an active PPB license. At the same time, unregulated online medicine delivery and escrow wallets violate Kenyan pharmacy, payment, and health-data regulations.
+
+MediKonnect is engineered around four statutory guardrails:
+
+| Regulation | Requirement | Code-Level Enforcement |
 | :--- | :--- | :--- |
-| **Pharmacy Licensing** | PPB Cap 244 & Cap 245 | Pharmacies register with `is_verified=False` and remain hidden from public search and blocked from inventory actions until a Platform Admin verifies PPB premises, superintendent license, GPS coordinates, and M-Pesa shortcode (`PPBAuditLog`). |
-| **Schedule Classification** | PPB Schedule Rules | **OTC** medicines lock immediately (`PENDING_PAYMENT`). **POM** (Prescription-Only) medicines enforce pre-payment Rx upload (`PENDING_RX`) and pharmacist approval before payment, plus physical paper Rx sighting at counter dispense. **Controlled narcotics/psychotropics** (`CONTROLLED_BLOCKED`) are strictly excluded. |
-| **Search & Advertising** | PPB Cap 244 | Pull-only search (`q >= 3` characters). Zero unsolicited POM promotions and zero automated drug substitution/recommendation engines. |
-| **Data Privacy** | ODPC Data Protection Act 2019 | Patient onboarding collects minimal PII (`phone_number`, `display_name`). Prescription photos are compressed client-side, stored in a private Supabase Storage bucket (`rx-prescriptions`), accessed via 600-second signed URLs, and strictly excluded from Django Admin (`exclude = ('rx_image',)`). |
-| **Payments & Tax** | CBK PSP & KRA eTIMS | **Zero escrow:** MediKonnect holds no funds. M-Pesa STK Push and Paybill/Till payments settle directly to the dispensing pharmacy's `mpesa_shortcode`. Official KRA eTIMS receipt numbers are recorded at counter handover. |
+| **PPB Cap 244 & Cap 245** | Only licensed pharmacies may list stock; no POM ads or automated drug substitution. | New pharmacies default to `is_verified=False` and remain hidden from search and blocked (`403`) from inventory writes until an Admin completes a 4-check review logged to `PPBAuditLog`. Search is pull-only (`q >= 3` chars). Controlled narcotics (`CONTROLLED_BLOCKED`) are excluded from search and inventory creation. |
+| **ODPC Data Protection Act 2019** | Health-data minimization, encrypted storage, and strict access control. | Patient registration collects only `phone_number`, `display_name`, and `password`. Prescription photos are compressed client-side, hashed (`rx_sha256`), uploaded to a private Supabase Storage bucket (`rx-prescriptions`), and served via 600-second signed URLs. Platform Admins are strictly blocked (`403` on `/rx-url/` and `exclude=('rx_image',)` in Django Admin). |
+| **CBK Payment Service Provider Rules** | No unlicensed escrow or wallet custody. | MediKonnect holds zero patient funds. M-Pesa STK Push and manual Paybill/Till payments settle directly to the dispensing pharmacy's `mpesa_shortcode`. |
+| **KRA eTIMS** | Point-of-sale tax attribution at the dispensing pharmacy. | The dispensing pharmacy captures its official KRA eTIMS receipt number (`etims_receipt_no`) during counter handover alongside the 4-digit Pickup PIN. |
 
 ---
 
-## System Architecture (Three Distinct Portals)
+## System Architecture
 
-1. **Patient Storefront & Orders (`/`, `/auth`, `/orders`)** — React 19 + Vite + Bootstrap 5 + OpenMap
-   - Pull-only medicine/molecule search across all 47 Kenyan counties with automatic browser GPS (`Near Me`) Haversine distance sorting (`km away`) when location permission is granted.
-   - Single-pharmacy checkout (max 5 packs/item), operating-hours gate, client-side Rx image compression, live `12:00` countdown timer, M-Pesa STK Push + manual `TransID` fallback, 4-digit Pickup PIN, and unified `07XX`/`2547XX` login & password reset with strength suggestions.
-2. **Pharmacy Operations Portal (`/pharmacy/login`, `/pharmacy`)** — React 19 + Vite
-   - Isolated login & PPB onboarding route with 47-county selection and GPS capture; unverified accounts see a pending-verification gate.
-   - Displays superintendent pharmacist name in the account bar and pharmacy PPB details in the portal header.
-   - 1-tap stock accuracy heartbeat, `-1 Walk-In` counter decrement, Out-of-Stock toggle, in-portal **Add Medicine**, **Edit** & **Delete** inventory, Rx review queue with rejection reasons, manual `TransID` verification queue, and PIN + KRA eTIMS counter dispense.
-3. **PPB & Platform Governance Console (`/admin/`)** — Django Admin (`django-jazzmin`)
-   - Executive KPI cards (Pending Requests, Verified Pharmacies, Active Reservations, Registered Patients) and clean audit timeline.
-   - Role-separated **Patients**, **Pharmacy Accounts**, and **Platform Admins** with bulk **Edit** & **Delete** actions.
-   - Dedicated **Pharmacy Verification Requests** queue requiring a 4-check Human-in-the-Loop PPB review before publishing live (`PPBAuditLog`), plus immutable `PaymentTransaction` audit logs and metadata-only `PrescriptionRecord` oversight.
+```text
++-----------------------------------+       HTTPS / JWT        +----------------------------------------+
+|  React 19 + Vite + Bootstrap 5    | -----------------------> |  Django 6 + DRF (Azure App Service)    |
+|  (Vercel)                         |                          |                                        |
+|  - Patient Storefront (/, /orders)|                          |  - accounts  (JWT, 07/2547, roles)     |
+|  - Pharmacy Portal (/pharmacy)    |                          |  - pharmacy  (47 counties, GPS, PPB)   |
+|  - Canvas Rx Image Compression    |                          |  - orders    (select_for_update locks) |
+|  - React-Leaflet / OpenMap        |                          |  - payments  (Daraja STK & TransID)    |
++-----------------------------------+                          +----+------------------+----------------+
+                                                                    |                  |
+                                                    PostgreSQL SSL  |                  | HTTPS Signed URLs
+                                                                    v                  v
+                                                          +------------------+   +----------------------+
+                                                          | Supabase DB      |   | Supabase Storage     |
+                                                          | (Session Pooler) |   | (rx-prescriptions)   |
+                                                          +------------------+   +----------------------+
+```
+
+### Three Role-Isolated Interfaces
+
+1. **Patient Storefront & Orders (`/`, `/auth`, `/orders`)**
+   * Pull-only medicine and generic molecule search across all 47 Kenyan counties (`backend/pharmacy/counties.py`).
+   * Automatic browser GPS Haversine distance sorting (`km away`) when location permission is granted, paired with an interactive OpenStreetMap view.
+   * Single-pharmacy checkout (max 5 packs per item), operating-hours gate (`is_open_now()`), client-side Canvas prescription compression (`frontend/src/utils/compressImage.js`), live `12:00` countdown timer, M-Pesa STK Push + manual `TransID` fallback, and unified `07XX` / `2547XX` login & password reset.
+2. **Pharmacy Operations Portal (`/pharmacy/login`, `/pharmacy`)**
+   * Dedicated onboarding flow with 47-county selection, GPS coordinate capture, and a pending-verification gate for unapproved pharmacies.
+   * Displays the superintendent pharmacist's name in the account bar and pharmacy details in the portal header.
+   * Real-time inventory management (Add from PPB Catalog, Add New Medicine with automatic `OTC`/`POM`/`CONTROLLED_BLOCKED` classification, Edit price/stock, Delete, `-1 Walk-In`, Out-of-Stock toggle, 1-tap accuracy heartbeat).
+   * Prescription review queue (600-second private signed URLs + rejection reason capture), manual `TransID` verification queue, and counter dispense (4-digit Pickup PIN + physical paper Rx check + KRA eTIMS receipt).
+3. **PPB & Platform Governance Console (`/admin/`)**
+   * Styled with `django-jazzmin` (Bootswatch Flatly) and custom MediKonnect templates (`backend/templates/admin/`).
+   * Live executive KPI cards (Pending Requests, Verified Pharmacies, Active Reservations, Registered Patients) and clean audit action timeline.
+   * Role-separated `PatientUser`, `PharmacyAccountUser`, and `PlatformAdminUser` proxy models with Edit and Delete bulk actions.
+   * Dedicated `PendingPharmacy` queue (`backend/templates/admin/pharmacy/review_application.html`) enforcing a 4-point Human-in-the-Loop verification checklist before publishing a pharmacy live.
 
 ---
 
-## Core Business Rules
+## Key Engineering Highlights
 
-1. **OTC vs. POM Determination:**
-   - Controlled narcotics (`Morphine`, `Codeine`, `Tramadol`, `Pethidine`, `Diazepam`, etc.) are classified `CONTROLLED_BLOCKED` and rejected from search and inventory creation.
-   - Prescription-only molecules (`Amoxicillin`, `Azithromycin`, `Ciprofloxacin`, `Metformin`, `Losartan`, `Omeprazole`, `Salbutamol`, etc.) are automatically enforced as `POM` (`requires_prescription = True`).
-   - **OTC** orders transition straight to `PENDING_PAYMENT` with a 12-minute `select_for_update()` stock lock.
-   - **POM** orders require Rx upload + ODPC consent (`PENDING_RX`) -> pharmacist approval -> `PENDING_PAYMENT` (12-minute lock) -> payment -> `CONFIRMED` -> counter `paper_rx_sighted` check before `DISPENSED`.
-2. **Self-Healing Expiry & Unlimited Confirmed Collection:**
-   - Unpaid `PENDING_PAYMENT` holds automatically return to `available_quantity` after 12 minutes via `release_expired_holds()`.
-   - Once paid (`CONFIRMED`), `expires_at` is cleared (`None`) so the patient has an unlimited collection window using their 4-digit Pickup PIN.
+* **Concurrency & Double-Booking Prevention (`backend/orders/services.py`, `backend/orders/models.py`):** Stock checks and deductions run inside `@transaction.atomic` with `InventoryItem.objects.select_for_update()`. Unpaid `PENDING_PAYMENT` holds expire after 12 minutes and are automatically returned to `available_quantity` by `release_expired_holds()`. Confirmed orders clear `expires_at` (`None`) so paid patients have an unlimited pickup window.
+* **Anti-Griefing Guard (`backend/orders/views.py`):** Patients with 3 or more expired holds within 24 hours are rate-limited (`429`) from locking additional inventory.
+* **OTC vs. POM Enforcement (`backend/pharmacy/models.py`):** `classify_schedule_class()` prevents controlled narcotics from being listed and forces prescription molecules (`Amoxicillin`, `Azithromycin`, `Metformin`, `Losartan`, `Insulin`, etc.) to `POM` even if submitted as `OTC`.
+* **Payment Replay Protection (`backend/payments/models.py`, `backend/payments/views.py`):** Unique database constraints on `checkout_request_id` and `mpesa_receipt_number` block duplicate `TransID` submissions (`409 Conflict`). Rejected manual transactions automatically release locked inventory via `release_reservation_stock()`.
+* **Code Splitting & Request Cancellation (`frontend/src/App.jsx`, `frontend/src/pages/MedicineSearchPage.jsx`):** Route-level `React.lazy` + `Suspense` splitting and `AbortController` search debouncing prevent stale network responses.
 
 ---
 
-## Tech Stack
+## Project Structure
 
-- **Backend:** Python 3.12, Django 6, Django REST Framework, `djangorestframework-simplejwt`, `drf-spectacular` (`/api/docs/`), `django-daraja`, `django-jazzmin`, WhiteNoise, Gunicorn.
-- **Database & Storage:** PostgreSQL (Supabase Session Pooler) & Supabase Private Storage (`rx-prescriptions`).
-- **Frontend:** React 19, Vite, Bootstrap 5, Bootstrap Icons, React Router, Axios, React-Leaflet.
-- **Hosting & CI/CD:** Azure App Service (Backend), Vercel (Frontend), GitHub Actions (`manage.py check` + `manage.py test` on push to `main`).
+```text
+MediKonnect/
+├── .github/workflows/
+│   └── azure-backend-deploy.yml   # CI: manage.py check, manage.py test, Azure deploy
+├── backend/
+│   ├── accounts/                  # Custom User, role proxies, JWT 07/2547 login, password reset
+│   ├── config/                    # Django settings, Jazzmin config, URL routing, Swagger
+│   ├── orders/                    # Reservations, atomic stock services, Supabase Rx storage, tests
+│   ├── payments/                  # Safaricom Daraja STK Push, webhook callback, manual TransID
+│   ├── pharmacy/                  # 47 counties, PPB models, search/inventory APIs, admin review
+│   ├── static/admin/              # Custom Django Admin CSS & JS
+│   └── templates/admin/           # Custom KPI dashboard & Human-in-the-Loop PPB review view
+└── frontend/
+    ├── public/favicon.svg
+    └── src/
+        ├── components/            # Topbar, Sidebar, Footer, CountdownTimer, PasswordField, StatCard
+        ├── context/AuthContext.jsx
+        ├── pages/                 # MedicineSearchPage, AuthPage, PatientOrdersPage, PharmacyAuthPage, PharmacyPortalPage
+        └── utils/compressImage.js # Browser Canvas Rx image compression
+```
+
+---
+
+## Core API Endpoints
+
+| Area | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| **Auth** | `POST /api/auth/register/`, `POST /api/auth/login/` | Role-scoped registration and normalized `07XX`/`2547XX` JWT login |
+| **Password** | `GET /api/auth/password-suggestions/`, `POST /api/auth/password-reset/` | Strong password generator and account-verified password reset |
+| **Discovery** | `GET /api/medicines/search/?q=&estate=&lat=&lng=` | Pull-only search (`q >= 3`), county filter, and Haversine GPS sorting |
+| **Metadata** | `GET /api/medicines/counties/`, `GET /api/medicines/catalog/` | 47 Kenyan counties list and PPB-classified medicine catalog |
+| **Inventory** | `CRUD /api/pharmacy/inventory/`, `POST .../confirm-accurate/` | Verified pharmacy stock management and 1-tap freshness heartbeat |
+| **Orders** | `POST /api/reservations/`, `POST .../review-rx/`, `POST .../dispense/` | Atomic 12m stock lock, POM Rx gate, and Pickup PIN + eTIMS dispense |
+| **Rx Privacy** | `GET /api/reservations/{id}/rx-url/` | 600-second private signed URL (Patient/Pharmacy only; Admin blocked) |
+| **Payments** | `POST /api/payments/stk-push/`, `POST /api/payments/mpesa/callback/` | Safaricom Daraja STK Push and payment webhook confirmation |
 
 ---
 
@@ -78,14 +136,14 @@ npm install
 npm run dev
 ```
 
-Configure `frontend/.env` if pointing to a custom backend:
+Optional `frontend/.env` for local backend:
 ```env
 VITE_API_URL=http://127.0.0.1:8000/api
 ```
 
 ---
 
-## Automated Tests
+## Automated Tests & CI/CD
 
 ```bash
 cd backend
@@ -93,13 +151,14 @@ python manage.py check
 python manage.py test
 ```
 
-The test suite verifies:
-- PPB verification gate (unverified pharmacies blocked from search & inventory endpoints).
-- Pull-only search (`q < 3` returns empty), `CONTROLLED_BLOCKED` exclusion, and GPS `distance_km` sorting.
-- Automatic `OTC` vs. `POM` schedule enforcement.
-- Real pharmacist registration -> human-in-the-loop admin verification -> adding medicine -> OTC & POM end-to-end reservation, M-Pesa callback, Pickup PIN, and dispense.
-- ODPC DPA 2019 enforcement (Admin blocked `403` from viewing prescription image URLs).
-- Password reset and strong password suggestions.
+The test suite (`backend/orders/tests.py` and `backend/payments/tests.py`) verifies:
+* Pull-only search (`q < 3`), `CONTROLLED_BLOCKED` exclusion, unverified pharmacy exclusion, and GPS `distance_km` calculation.
+* End-to-end pharmacist registration, PPB Admin verification gate, automatic `OTC` vs. `POM` classification, and narcotic blocking.
+* 5-pack reservation limit, atomic stock locking, M-Pesa STK Push error handling, callback confirmation, 4-digit Pickup PIN generation, and counter dispense.
+* ODPC DPA 2019 enforcement (Platform Admin blocked `403` from `/rx-url/`).
+* `07XX` / `2547XX` password reset and strong password suggestions.
+
+Every push to `main` touching `backend/**` runs `python manage.py check` and `python manage.py test` in GitHub Actions before deploying to Azure App Service.
 
 ---
 

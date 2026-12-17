@@ -1,6 +1,5 @@
 import json
 from datetime import timedelta
-from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
@@ -10,6 +9,7 @@ from accounts.permissions import IsPatient, IsReservationPharmacy, IsVerifiedPha
 from pharmacy.models import InventoryItem, Pharmacy
 from .models import PrescriptionRecord, Reservation, ReservationItem, release_expired_holds
 from .serializers import ReservationSerializer
+from .services import lock_inventory_for_reservation, validate_and_price_items
 from .supabase_storage import get_rx_signed_url, upload_rx_to_supabase
 
 
@@ -64,43 +64,14 @@ class ReservationViewSet(viewsets.ModelViewSet):
         if not pharmacy.is_open_now():
             return Response({'detail': 'This pharmacy is currently closed.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        item_ids = [int(i['inventory_item_id']) for i in raw_items]
-        inv_map = {
-            inv.id: inv
-            for inv in InventoryItem.objects.select_for_update().select_related('medicine__molecule').filter(
-                id__in=item_ids, pharmacy=pharmacy, is_available=True
-            )
-        }
-        if len(inv_map) != len(set(item_ids)):
-            return Response(
-                {'detail': 'All items must belong to the same verified pharmacy and be available.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        parsed, err_response = validate_and_price_items(pharmacy, raw_items)
+        if err_response:
+            return err_response
 
-        has_pom = False
-        has_otc = False
-        total = Decimal('0.00')
-        items_data = []
-
-        for entry in raw_items:
-            inv = inv_map[int(entry['inventory_item_id'])]
-            qty = int(entry.get('quantity', 1))
-            if qty <= 0 or qty > 5:
-                return Response({'detail': 'Quantity must be between 1 and 5 packs per item.'}, status=status.HTTP_400_BAD_REQUEST)
-            if inv.medicine.schedule_class == 'CONTROLLED_BLOCKED':
-                return Response({'detail': 'Controlled narcotics cannot be reserved online.'}, status=status.HTTP_400_BAD_REQUEST)
-            if inv.available_quantity < qty:
-                return Response(
-                    {'detail': f'Insufficient stock for {inv.medicine.molecule.name}. Available: {inv.available_quantity}.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if inv.medicine.requires_prescription:
-                has_pom = True
-            else:
-                has_otc = True
-            subtotal = inv.price_kes * qty
-            total += subtotal
-            items_data.append((inv, qty, subtotal))
+        has_pom = parsed['has_pom']
+        has_otc = parsed['has_otc']
+        total = parsed['total']
+        items_data = parsed['items_data']
 
         rx_image = request.FILES.get('prescription_image')
         dpa_consent = str(request.data.get('dpa_consent', 'false')).lower() in ('true', '1', 'yes')
@@ -170,16 +141,9 @@ class ReservationViewSet(viewsets.ModelViewSet):
         rx.fill_status = 'PARTIAL' if decision == 'PARTIAL' else 'FULL'
         rx.save(update_fields=['fill_status', 'reviewed_at'])
 
-        for item in reservation.items.select_related('inventory_item').all():
-            inv = InventoryItem.objects.select_for_update().get(pk=item.inventory_item_id)
-            if inv.available_quantity < item.quantity:
-                return Response(
-                    {'detail': f'Insufficient stock for {inv.medicine.molecule.name}.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            inv.available_quantity -= item.quantity
-            inv.reserved_quantity += item.quantity
-            inv.save(update_fields=['available_quantity', 'reserved_quantity', 'updated_at'])
+        err_response = lock_inventory_for_reservation(reservation)
+        if err_response:
+            return err_response
 
         reservation.status = 'PENDING_PAYMENT'
         reservation.expires_at = timezone.now() + timedelta(minutes=12)
